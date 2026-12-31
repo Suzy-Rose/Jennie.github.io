@@ -486,7 +486,7 @@ ${d.ing.length ? `<h3 class="split">用料${mine ? `<button class="pill" data-a=
 ${mine ? rateList(id) : ''}${log.length > 1 ? `<h3>做菜记录</h3>${[...log].reverse().slice(1, 6).map(l => `<p class="sub">${dayName(l.d)}：${h(logText(l))}</p>`).join('')}` : ''}`,
     mine ? `<button class="pill" data-a="want" data-id="${h(id)}">想吃</button><button class="pill full" style="flex:1.6" data-a="${d.steps.length ? 'cook' : 'write'}" data-id="${h(id)}">${d.steps.length ? '开始做' : '写菜谱'}</button>` : `<button class="pill full" data-a="take" data-id="${h(id)}">加入菜单</button>`,
     mine ? `<button class="tool" data-a="edit" data-id="${h(id)}">${ICON.edit}编辑</button><button class="tool red" data-a="del" data-id="${h(id)}">${ICON.trash}删除</button>` : '');
-  live = { dish: id, draw: () => dishSheet(id) };
+  live = { dish: id, draw: () => { if (dish(id) || !mine) return dishSheet(id); closeSheet(); toast(`TA 删掉了${d.name}`); } }; // 正看着，对方把它删了
 };
 
 /* ---------- 照片：换封面，存自己做的 ---------- */
@@ -497,7 +497,7 @@ const coverSheet = id => {
   live = { dish: id, draw: () => coverSheet(id) };
 };
 const picSheet = id => {
-  const s = store.has(id) && S.shots.find(x => x.id === id), d = s && dish(s.dish); if (!d) return live?.dish ? dishSheet(live.dish) : closeSheet(); // 对方刚删掉
+  const s = store.has(id) && S.shots.find(x => x.id === id), d = s && dish(s.dish); if (!d) return dish(live?.dish) ? dishSheet(live.dish) : closeSheet(); // 对方刚删掉
   const ps = shotsOf(d.id), i = ps.indexOf(s), on = d.cover === id, turn = (k, t) => `<button class="round ${t === '上一张' ? 'back' : ''}" data-a="pic" data-id="${h(ps[k]?.id)}" aria-label="${t}" ${ps[k] ? '' : 'disabled'}>${ICON.go}</button>`;
   sheet(h(d.name), `${imgOf(id, `${dayName(s.d)}做的${h(d.name)}`, 'shotbig')}<div class="turn">${turn(i - 1, '上一张')}<span>${dayName(s.d)}做的${ps.length > 1 ? `　${i + 1} / ${ps.length}` : ''}</span>${turn(i + 1, '下一张')}</div>`,
     `<button class="pill" data-a="back" data-id="${h(d.id)}">返回</button><button class="pill" data-a="rmpic" data-id="${h(id)}">删除</button><button class="pill full" style="flex:1.6" data-a="ascover" data-id="${h(id)}" ${on ? 'disabled' : ''}>${on ? '已经是封面' : '设为封面'}</button>`);
@@ -653,10 +653,11 @@ const paintVids = () => { $('#f-vidlist').innerHTML = vidCards(); $('#f-vid').ro
 const takeVid = () => { // 有链接就收下，顺便猜菜名
   const t = $('#f-vid'), text = t.value.trim(), l = text ? readVids(text) : [], tip = $('#vid-tip');
   tip.textContent = text && !l.length ? '没有找到链接。在抖音点“分享”，再点“复制链接”，然后粘贴过来。' : ''; if (!l.length) return;
+  const more = draft.vids.length > 0; // 同一道菜再放一个视频：菜名已经有了，不跟着换
   for (const s of l) if (!draft.vids.some(x => x.u === toVid(s).u) && draft.vids.length < 10) draft.vids.push(toVid(s));
   t.value = ''; paintVids(); const mine = draft, v = draft.vids.find(x => x.u === toVid(l[0]).u);
   const show = s => {
-    const n = $('#f-name'), c = namesIn(s); if (!n.value.trim() || n.value === draft.auto) { n.value = draft.auto = (c[0]?.name || '').slice(0, 30); $('#f-names').innerHTML = namePicks(c, n.value); paintShot(); }
+    const n = $('#f-name'), c = namesIn(s); if (c.length && (!n.value.trim() || n.value === draft.auto)) { if (!more || !n.value.trim()) n.value = draft.auto = c[0].name.slice(0, 30); $('#f-names').innerHTML = namePicks(c, n.value); paintShot(); }
     draft.found = readNotes(s.text); paintFound();
   };
   show(l[0]); lookUp(l[0]).then(s => { if (!s || draft !== mine || !$('#f-name')) return; if (v) Object.assign(v, toVid(s)); paintVids(); show(s); });

@@ -4,7 +4,7 @@
 大都会艺术博物馆（The Metropolitan Museum of Art）公开的馆藏图，CC0，可以自由使用。
 图从谷歌云的公开数据集 gcs-public-data--met 下载，裁切、去底色、调色后使用。
 后面的数字是馆藏编号，打开 https://www.metmuseum.org/art/collection/search/编号 能看到原作。
-winter 红梅 36202      spring 玉兰 49608      summer 瓜果 49664
+winter 红梅 36202      spring 春花 49608      summer 瓜果 49664
 autumn、gourd 秋果 49663      lychee 荔枝 49665      carp、avatar 鲤鱼 40393
 boat 小船 49173      orchid 兰花 49244
 plate-w 白瓷蝴蝶盘 49640      plate-g 青瓷盘 44618      plate-r 朱漆盘 39675      plate-k 黑漆盘 40176
