@@ -21,9 +21,25 @@ const hint = (name, qty) => {
 const tidy = n => n >= 20 ? Math.round(n) : Math.max(.5, Math.round(n * 2) / 2);
 const scaleQty = (qty, k) => {
   if (k === 1) return qty;
-  const m = String(qty).match(new RegExp(`^(${NUM})(.*)$`)); if (!m || !m[2] || /^[点些小大]/.test(m[2]) && !/^[大小]勺/.test(m[2])) return qty;
-  return tidy((CN[m[1]] || +m[1]) * k) + m[2];
+  const m = String(qty).match(new RegExp(`^(${NUM})(.+?)(半?)$`)); if (!m || /^[点些小大]/.test(m[2]) && !/^[大小]勺/.test(m[2])) return qty;
+  return tidy(((CN[m[1]] || +m[1]) + (m[3] ? .5 : 0)) * k) + m[2]; // “1大勺半”是 1.5 大勺
 };
+// 加号减号按一下，用量变一档：克和毫升看多少，变 1、5、10 或 50；勺和碗变一半；其他一个一个变。没有数的（少许、适量）返回空
+const stepQty = (qty, dir) => {
+  const m = String(qty).trim().match(new RegExp(`^(${NUM})\\s*(\\D*?)(半?)$`)); if (!m || !m[2]) return '';
+  const n = (CN[m[1]] || +m[1]) + (m[3] ? .5 : 0), u = m[2], fine = /^(?:克|毫升|g|ml)/i.test(u), x = n + dir * .001;
+  const step = fine ? x < 10 ? 1 : x < 50 ? 5 : x < 200 ? 10 : 50 : /勺|碗|杯|斤/.test(u) ? .5 : 1, least = fine || /瓣|片|滴|粒|朵|段|把|撮/.test(u) ? 1 : .5;
+  const v = Math.max(least, dir > 0 ? (Math.floor(n / step + 1e-9) + 1) * step : (Math.ceil(n / step - 1e-9) - 1) * step);
+  return (v === .5 ? '半' : v) + u;
+};
+
+// 食材还是辅料：油盐酱醋、葱姜蒜、水这些是辅料（1），其他是食材（0）
+const SIDE = /(?:盐|糖|油|生抽|老抽|味极鲜|酱|醋|料酒|啤酒|黄酒|白酒|淀粉|生粉|[椒香然喱鸡蒜姜]粉|辣椒面|胡椒|花椒|麻椒|剁椒|泡椒|干辣椒|小米辣|八角|桂皮|香叶|草果|茴香|陈皮|十三香|味精|鸡精|豆豉|孜然|味淋|芝麻|咖喱块?|腐乳|老干妈|底料|料包|料汁|柠檬汁|蜂蜜|酵母|小苏打|泡打粉|面包糠|高汤|水|香菜|葱[花段白末丝叶]?|姜[片丝末蓉]?|蒜[末蓉泥瓣片头]?)$/;
+const sideOf = n => !/洋葱/.test(n) && SIDE.test(n.replace(/[（(].*$/, '').trim()) ? 1 : 0;
+// 常用的，点一下就加上；后面是先给的用量
+const FOODS = ['五花肉 300克', '猪里脊 200克', '排骨 500克', '牛肉 300克', '鸡腿 2个', '鸡翅 10个', '虾 300克', '鸡蛋 2个', '豆腐 1块', '土豆 2个', '番茄 2个', '豆角 300克', '青椒 2个', '茄子 2根', '黄瓜 1根', '白菜 半棵', '胡萝卜 1根', '洋葱 1个', '香菇 5朵', '蒜苗 4根', '面条 200克', '大米 200克'];
+const SIDES = ['食用油 1大勺', '盐 3克', '生抽 15毫升', '老抽 5毫升', '料酒 15毫升', '蚝油 10克', '白糖 5克', '香醋 10毫升', '淀粉 5克', '豆瓣酱 15克', '大蒜 3瓣', '生姜 3片', '小葱 2根', '大葱 1段', '干辣椒 3个', '花椒 1小勺', '八角 1个', '香油 1小勺', '热水 1碗', '冰糖 15克'];
+const startQty = (name, side) => { const x = [...FOODS, ...SIDES].map(i => i.split(' ')).filter(i => name && name.endsWith(i[0])).sort((a, b) => b[0].length - a[0].length)[0]; return x ? x[1] : side ? '1小勺' : '200克'; };
 // 把一行文字拆成 [名字, 用量]，“生抽 两勺”“生抽两勺”“两勺生抽”都认
 const parseIng = s => {
   s = s.trim().replace(/^[-·•*\d]+[.、)）]\s*/, '');
@@ -44,6 +60,9 @@ const pickIngs = text => {
   }
   return out;
 };
+// 整段视频文案里除了配料，还有步骤和闲话：没写用量、又像在说话的，不要
+const TALK = /[先再后切炒煮炖焖蒸煎炸腌焯拌倒加放下入锅火了的是会把等到就你我他她它这那赞关注收藏]|分钟|小时|即可|教程|做法|步骤|视频|今天|好吃|家人/;
+const pickFrom = text => pickIngs(text.replace(/https?:\/\/\S+/g, ' ').replace(/#\s*[^\s#]+/g, ' ')).filter(([n, q]) => /[\u4e00-\u9fff]/.test(n) && (q || !TALK.test(n)));
 
 // 抖音、小红书的分享内容 → { url, title, by }
 const parseShare = text => {
@@ -85,4 +104,4 @@ const DOSE = [
 ];
 const dose = (i, grams, taste) => DOSE[i][2].map(([n, q, u, salty]) => { const x = q * grams / 500 * (salty ? taste : 1); return [n, (/片|瓣/.test(u) ? Math.ceil(x) : tidy(x)) + u]; });
 const SALTY = /^(盐|生抽|酱油|味极鲜|蚝油|.*豆瓣酱|甜面酱|黄豆酱|豆豉|蒸鱼豉油)$/;
-if (typeof module !== 'undefined') module.exports = { hint, scaleQty, parseIng, pickIngs, parseShare, guessName, guessCat, usedIn, timesIn, dose, DOSE };
+if (typeof module !== 'undefined') module.exports = { hint, scaleQty, stepQty, sideOf, startQty, pickFrom, FOODS, SIDES, parseIng, pickIngs, parseShare, guessName, guessCat, usedIn, timesIn, dose, DOSE };

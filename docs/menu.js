@@ -13,7 +13,7 @@ const EASY = [['steamed-egg', '不用掌握火候，水和蛋的比例对了就�
 
 const toDish = ([id, cat, name, love, star, art, desc, ing, steps, tag]) => ({
   id, cat, name, love, star, art, desc, vids: [], lv: SKILLED.includes(id) ? 2 : 0, tag: tag || '',
-  ing: ing.split('|').map(s => { const i = s.indexOf(' '); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; }),
+  ing: ing.split('|').map(s => { const [n, ...q] = s.split(' '); return [n, q.join(' '), sideOf(n)]; }), // 名字、用量、是不是辅料
   steps: steps.split('|'),
 });
 
