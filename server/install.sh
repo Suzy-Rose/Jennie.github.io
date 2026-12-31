@@ -12,6 +12,13 @@ command -v systemctl >/dev/null || { echo "这台机器没有 systemd，请直�
 PY="$(command -v python3 || true)"
 [ -n "$PY" ] && "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 6))' || { echo "需要 Python 3.6 以上。Ubuntu/Debian：apt install python3    CentOS/阿里云：yum install python3"; exit 1; }
 
+# 端口被别的程序占着就先停下（自己的旧版本占着不算）
+if [ "$PORT" != "$OLD" ] && ! "$PY" -c "
+import socket
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(('0.0.0.0', $PORT))" 2>/dev/null; then
+  echo "端口 $PORT 已经被别的程序占用，换一个试试：sudo bash server/install.sh 8090"; exit 1
+fi
+
 id xiaochufang >/dev/null 2>&1 || useradd --system --no-create-home --shell "$(command -v nologin || echo /bin/false)" xiaochufang
 if [ "$SRC" != "$APP" ]; then
   mkdir -p "$APP/server" "$APP/docs"
@@ -47,10 +54,13 @@ systemctl enable xiaochufang >/dev/null 2>&1
 systemctl restart xiaochufang
 
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-  if "$PY" -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$PORT/', timeout=2)" 2>/dev/null; then
+  if "$PY" -c "import sys, urllib.request as u; sys.exit(b'kitchen-server' not in u.urlopen('http://127.0.0.1:$PORT/', timeout=2).read())" 2>/dev/null; then
     echo; echo "装好了！"
     echo "  网址：http://你的服务器公网IP:$PORT"
     echo "  口令：$(cat "$DATA/password.txt")"
+    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q '^Status: active'; then
+      echo; echo "这台机器开着 ufw 防火墙，还要放行端口：sudo ufw allow $PORT/tcp"
+    fi
     echo; echo "手机打不开的话，去云服务器控制台的“安全组/防火墙”放行 TCP $PORT 端口。"
     exit 0
   fi
