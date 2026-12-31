@@ -348,7 +348,9 @@ def read_page(page):
             return {'title': item['desc'][:3000], 'by': str((item.get('author') or item.get('authorInfo')).get('nickname') or '')[:40]}
     m = re.search(r'<title[^>]*>([^<]{4,3000})</title>', page)
     title = re.sub(r'\s*-\s*抖音\s*$', '', unescape(m.group(1))).strip() if m else ''
-    return {'title': title, 'by': ''} if len(title) > 3 and not title.startswith('抖音') and '验证' not in title else {}
+    if len(title) < 4 or title.startswith('抖音') or '记录美好生活' in title or '验证' in title:  # 视频删了、要验证，网页标题就只是一句套话
+        return {}
+    return {'title': title, 'by': ''}
 
 
 def share_info(url):
