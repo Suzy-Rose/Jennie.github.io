@@ -29,9 +29,10 @@ const tx = (store, mode, fn) => new Promise((ok, no) => {
   t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error);
 });
 const photos = {};
+const ZERO = { sold: 0, rs: 0, rn: 0 };
 const fresh = () => ({
-  v: 1, name: '老婆大人的小厨房', slogan: '想吃什么随便点，今天也是你的专属大厨', avoid: '',
-  cats: structuredClone(CATS), dishes: MENU.map(d => ({ ...structuredClone(d), sold: 0, rs: 0, rn: 0 })),
+  v: 1, name: '老婆大人的小厨房', slogan: '想吃什么随便点，今天也是你的专属大厨', avoid: '', chef: '村驴',
+  cats: structuredClone(CATS), dishes: MENU.map(d => ({ ...structuredClone(d), ...ZERO, log: [] })),
   gone: [], cart: {}, orders: [], fridge: [], bought: {},
 });
 let S = fresh(), warned = false;
@@ -54,9 +55,11 @@ const okDate = v => /^\d{4}-\d\d-\d\d$/.test(v) && !isNaN(new Date(v + 'T12:00')
 const arr = v => Array.isArray(v) ? v : [];
 const cleanDish = d => d && okId(d.id) && d.name ? {
   id: d.id, cat: str(d.cat, 40), name: str(d.name), love: clamp(d.love, 0, 99999), star: clamp(d.star, 0, 5), art: str(d.art, 120),
-  desc: str(d.desc, 200), link: /^https?:\/\//i.test(d.link) ? str(d.link, 600) : '', tag: str(d.tag, 10),
+  desc: str(d.desc, 200), vids: (Array.isArray(d.vids) ? d.vids : d.link ? [{ u: d.link }] : []).filter(v => /^https?:\/\//i.test(v?.u)).slice(0, 10).map(v => ({ u: str(v.u, 600), t: str(v.t, 80), by: str(v.by, 20) })), tag: str(d.tag, 10),
   ing: arr(d.ing).slice(0, 60).map(i => [str(i?.[0]), str(i?.[1])]).filter(i => i[0]), steps: arr(d.steps).slice(0, 60).map(s => str(s, 600)).filter(Boolean),
   sold: clamp(d.sold, 0, 1e6), rs: clamp(d.rs, 0, 1e7), rn: clamp(d.rn, 0, 1e6),
+  lv: d.lv === undefined ? (SKILLED.includes(d.id) ? 2 : d.sold > 0 ? 1 : 0) : clamp(d.lv, 0, 2) | 0, // 0 没做过，1 做过，2 拿手
+  log: arr(d.log).slice(-20).filter(l => l && okDate(l.d)).map(l => ({ d: l.d, s: clamp(l.s, -1, 1) | 0, t: str(l.t, 200) })),
 } : null;
 const cleanCat = c => c && okId(c.id) && c.name ? { id: c.id, name: str(c.name, 12), must: !!c.must } : null;
 const cleanOrder = o => o && okId(o.id) && okDate(o.date) ? {
@@ -68,7 +71,7 @@ const cleanState = r => {
   if (!r || !cats.length || !Array.isArray(r.dishes)) return null;
   const cart = {}; for (const [k, n] of Object.entries(r.cart || {})) if (okId(k) && n > 0) cart[k] = clamp(n, 1, 99) | 0;
   return {
-    ...b, name: str(r.name, 20) || b.name, slogan: str(r.slogan, 60), avoid: str(r.avoid, 200), cats, cart,
+    ...b, name: str(r.name, 20) || b.name, slogan: str(r.slogan, 60), avoid: str(r.avoid, 200), chef: r.chef === undefined ? b.chef : str(r.chef, 20), cats, cart,
     dishes: r.dishes.map(cleanDish).filter(Boolean).map(d => cats.some(c => c.id === d.cat) ? d : { ...d, cat: cats[0].id }),
     gone: arr(r.gone).filter(okId), orders: arr(r.orders).map(cleanOrder).filter(Boolean),
     fridge: arr(r.fridge).filter(f => f && okId(f.id) && f.name).map(f => ({ id: f.id, name: str(f.name), qty: str(f.qty), exp: okDate(f.exp) ? f.exp : '' })),
@@ -76,10 +79,13 @@ const cleanState = r => {
   };
 };
 
+// 自带菜单后来新增的菜，补进以前存下的菜单里；自己删掉的不会再冒出来
+const upgrade = s => { for (const d of MENU) if (!s.dishes.some(x => x.id === d.id) && !s.gone.includes(d.id)) s.dishes.push({ ...structuredClone(d), ...ZERO, log: [], cat: s.cats.some(c => c.id === d.cat) ? d.cat : s.cats[0].id }); return s; };
+
 /* ---------- 和服务器同步（只有服务器版用到） ---------- */
 // base 是服务器上确认过的样子；S 和 base 的差别就是还没传上去的改动。断网时照常用，连上后再补传。
 let base = null, rev = null, flushT, flushing = false, down = false;
-const LISTS = ['dishes', 'orders', 'fridge'], VALUES = ['name', 'slogan', 'avoid', 'cats', 'gone'];
+const LISTS = ['dishes', 'orders', 'fridge'], VALUES = ['name', 'slogan', 'avoid', 'chef', 'cats', 'gone'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const diff = (a, b) => { // 从 a 变成 b 要改什么
   const p = {};
@@ -147,10 +153,12 @@ const receive = async doc => {
   const clean = cleanState(doc.state); if (!clean) throw new Error('state');
   const before = S.orders, first = !base, mine = base ? diff(base, S) : {}, cart = S.cart;
   const { cart: _, ...b } = clean; base = structuredClone(b); rev = doc.rev;
-  S = { ...applyPatch(structuredClone(b), structuredClone(mine)), cart };
+  const dishesBefore = new Set(S.dishes.map(d => d.id));
+  S = upgrade({ ...applyPatch(structuredClone(b), structuredClone(mine)), cart });
   for (const k of Object.keys(photos)) if (!doc.photos[k] && !photos[k].startsWith('data:')) delete photos[k];
   for (const [k, v] of Object.entries(doc.photos)) if (okId(k) && /^\w+$/.test(v)) photos[k] = `api/photo/${k}?v=${v}`;
   keepLocal(); refresh();
+  const shared = first ? null : S.dishes.find(d => d.vids.length && !dishesBefore.has(d.id)); if (shared) toast(`TA 分享了一道菜：${shared.name}`);
   if (!first) for (const o of S.orders) {
     const p = before.find(x => x.id === o.id);
     if (!p && o.status === 0) toast(`收到新订单：${dayName(o.date)}${MEALS[o.meal]}`);
@@ -159,7 +167,7 @@ const receive = async doc => {
   flush();
 };
 const refresh = () => { // 对方改了东西：更新页面，但不打断正在输入的内容
-  if (query !== null && $('#q')) { const l = $('#list'), y = l.scrollTop; l.innerHTML = listHtml(); l.scrollTop = y; paintCart(); } else render();
+  if (query !== null && $('#q')) { const l = $('#list'), y = l.scrollTop; l.innerHTML = listHtml(); l.scrollTop = y; paintCart(); } else { const v = ['share-in', 'hunt-in'].map(i => [i, $('#' + i)?.value, document.activeElement?.id === i]); render(); for (const [i, x, f] of v) if ($('#' + i) && x) { $('#' + i).value = x; if (f) $('#' + i).focus(); } }
   const id = $('#sheet [data-order]')?.dataset.order;
   if (id && $('#sheet').open) { const y = $('#sheet .body').scrollTop; if (S.orders.some(o => o.id === id)) { orderSheet(id); $('#sheet .body').scrollTop = y; } else closeSheet(); }
 };
@@ -180,7 +188,11 @@ const needLogin = () => {
 };
 
 /* ---------- 界面状态 ---------- */
-let tab = 'kitchen', sub = 'menu', query = null, curCat = '', lockSpy = 0, ideaTag = '全部', orderTag = 0, listTop = 0;
+let tab = 'kitchen', sub = 'menu', query = null, curCat = '', lockSpy = 0, ideaTag = '全部', orderTag = 0, listTop = 0, only = 0;
+const LV = ['还没做过', '做过', '拿手'];
+const byLv = ds => [...ds].sort((a, b) => b.lv - a.lv);
+const inView = d => only === 0 || (only === 1 ? d.lv > 0 : d.lv === 0);
+const badge = d => d.lv ? `<em class="lv l${d.lv}">${LV[d.lv]}</em>` : d.vids?.length ? '<em class="lv l0">想学</em>' : '';
 const dish = id => S.dishes.find(d => d.id === id);
 const starOf = d => d.rn ? d.rs / d.rn : d.star;
 const picOf = d => photos[d.id] ? `<img src="${h(photos[d.id])}" alt="">` : dishArt(d);
@@ -213,13 +225,15 @@ const ask = (title, text, yes, fn) => {
 
 /* ---------- 各个页面 ---------- */
 const stepper = id => { const n = S.cart[id] || 0, nm = h(dish(id)?.name); return `${n ? `<button data-a="dec" data-id="${h(id)}" aria-label="减少${nm}"><span>${ICON.minus}</span></button><b>${n}</b>` : ''}<button class="add" data-a="inc" data-id="${h(id)}" aria-label="加一份${nm}"><span>${ICON.plus}</span></button>`; };
-const dishRow = d => `<article class="dish" data-a="dish" data-id="${h(d.id)}"><div class="pic">${picOf(d)}</div><div class="txt"><h3><button data-a="dish" data-id="${h(d.id)}">${h(d.name)}</button></h3><p>${h(d.desc)}</p><div class="meta">${stars(starOf(d))}<span>销量 ${d.sold}</span></div><div class="low">${lovePill(d.love)}<div class="step" data-step="${h(d.id)}">${stepper(d.id)}</div></div></div></article>`;
+const dishRow = d => `<article class="dish" data-a="dish" data-id="${h(d.id)}"><div class="pic">${picOf(d)}${badge(d)}</div><div class="txt"><h3><button data-a="dish" data-id="${h(d.id)}">${h(d.name)}</button></h3><p>${h(d.desc)}</p><div class="meta">${stars(starOf(d))}<span>销量 ${d.sold}</span></div><div class="low">${lovePill(d.love)}<div class="step" data-step="${h(d.id)}">${stepper(d.id)}</div></div></div></article>`;
+const shownCats = () => only ? S.cats.filter(c => S.dishes.some(d => d.cat === c.id && inView(d))) : S.cats;
 const listHtml = () => {
   if (query) {
     const q = query.trim().toLowerCase(), hit = S.dishes.filter(d => (d.name + d.desc + d.ing.map(i => i[0]).join()).toLowerCase().includes(q));
     return hit.length ? `<h2>找到 ${hit.length} 道</h2>${hit.map(dishRow).join('')}` : emptyBox('没有找到', '换个词试试，也可以按食材搜，比如“土豆”', `<button class="pill full" data-a="new">添加这道菜</button>`);
   }
-  return S.cats.map(c => { const ds = S.dishes.filter(d => d.cat === c.id); return `<section data-cat="${h(c.id)}"><h2>${h(c.name)}</h2>${ds.map(dishRow).join('') || `<p class="sub">这里还没有菜</p>`}</section>`; }).join('');
+  const seg = `<div class="chips seg">${['全部', '会做的', '没做过'].map((t, i) => `<button data-a="only" data-id="${i}" class="${only === i ? 'on' : ''}" aria-pressed="${only === i}">${t}</button>`).join('')}</div>`;
+  return seg + shownCats().map(c => { const ds = byLv(S.dishes.filter(d => d.cat === c.id && inView(d))); return `<section data-cat="${h(c.id)}"><h2>${h(c.name)}</h2>${ds.map(dishRow).join('') || `<p class="sub">这里还没有菜</p>`}</section>`; }).join('');
 };
 const barHtml = () => {
   const it = cartItems(), n = it.reduce((a, x) => a + x.n, 0);
@@ -231,7 +245,8 @@ const kitchen = () => {
     ? `<div class="tabs"><label class="find">${ICON.search}<input id="q" type="search" placeholder="搜菜名或食材" value="${h(query)}" aria-label="搜菜名或食材"></label><button class="pill" data-a="unsearch">取消</button></div>`
     : `<div class="tabs"><button class="t ${sub === 'menu' ? 'on' : ''}" data-a="sub" data-id="menu">私房菜</button><button class="t ${sub === 'today' ? 'on' : ''}" data-a="sub" data-id="today">今日安排</button><i></i><button class="pill" data-a="manage">管理</button><button class="pill full" data-a="new">加菜</button><button class="round" data-a="search" aria-label="搜索">${ICON.search}</button></div>`;
   if (sub === 'today' && query === null) return top + tabs + `<div class="page">${todayHtml()}</div>`;
-  return top + tabs + `<div class="menu"><div class="cats">${S.cats.map(c => `<button data-a="cat" data-id="${h(c.id)}">${c.must ? '<em>必选</em>' : ''}${h(c.name)}</button>`).join('')}</div><div class="dishes" id="list">${listHtml()}</div></div><button class="lucky" data-a="lucky">${ICON.dice}随机选</button><div class="bar">${barHtml()}</div>`;
+  const going = cook && dish(cook.id) ? `<button class="resume" data-a="resume">继续做${h(dish(cook.id).name)}${ICON.go}</button>` : '';
+  return top + tabs + going + `<div class="menu"><div class="cats">${shownCats().map(c => `<button data-a="cat" data-id="${h(c.id)}">${c.must ? '<em>必选</em>' : ''}${h(c.name)}</button>`).join('')}</div><div class="dishes" id="list">${listHtml()}</div></div><button class="lucky" data-a="lucky">${ICON.dice}随机选</button><div class="bar">${barHtml()}</div>`;
 };
 
 const todays = () => S.orders.filter(o => o.date === day() && o.status >= 0);
@@ -267,23 +282,38 @@ const fridgePage = () => {
   return `<div class="page"><h1>冰箱</h1><p class="sub">记下家里有什么，买菜清单会自动跳过。</p><h2>${fs.length ? `${fs.length} 样食材` : '食材'}<button class="pill full" data-a="food">放入食材</button></h2>${fs.map(f => `<div class="row"><button class="grow" style="text-align:left;min-height:44px;flex:1" data-a="food" data-id="${h(f.id)}">${h(f.name)}<small>${[h(f.qty), expText(f)].filter(Boolean).join('　') || '没写数量'}</small></button><button class="pill" data-a="used" data-id="${h(f.id)}">用完了</button></div>`).join('') || emptyBox('冰箱是空的', '放点食材进来，就能看到现成能做什么菜。')}${cook.length ? `<h2>冰箱里的能做</h2>${cook.map(x => `<button class="row" data-a="dish" data-id="${h(x.d.id)}"><span class="pic s">${picOf(x.d)}</span><span class="grow">${h(x.d.name)}<small>${x.miss.length ? '还差 ' + h(x.miss.map(i => i[0]).join('、')) : '食材齐了，可以直接做'}</small></span>${ICON.go}</button>`).join('')}` : ''}</div>`;
 };
 
+const learnRow = (d, sub) => `<button class="row" data-a="dish" data-id="${h(d.id)}"><span class="pic s">${picOf(d)}</span><span class="grow">${h(d.name)}<small>${sub}</small></span>${ICON.go}</button>`;
 const ideasPage = () => {
   const tags = ['全部', ...new Set(IDEAS.map(d => d.tag))], ds = IDEAS.filter(d => ideaTag === '全部' || d.tag === ideaTag);
-  return `<div class="page"><h1>发现</h1><p class="sub">不知道做什么的时候，来这里挑一道加进菜单。</p><div class="chips" style="margin-top:12px">${tags.map(t => `<button data-a="itag" data-id="${t}" class="${t === ideaTag ? 'on' : ''}">${t}</button>`).join('')}</div><div class="cards">${ds.map(d => `<article><button class="pic" data-a="dish" data-id="${d.id}" aria-label="看${d.name}的做法">${dishArt(d)}</button><h3>${d.name}</h3><p>${d.desc}</p>${dish(d.id) ? '<button class="pill" disabled>已在菜单里</button>' : `<button class="pill full" data-a="take" data-id="${d.id}">加入菜单</button>`}</article>`).join('')}</div></div>`;
+  const want = S.dishes.filter(d => !d.lv && d.vids.length).reverse(), next = EASY.map(([id, why]) => ({ d: dish(id), why })).filter(x => x.d && !x.d.lv).slice(0, 3);
+  return `<div class="page"><h1>学菜</h1><div class="paste"><label for="share-in">刷到想吃的，存到这里</label><textarea id="share-in" rows="3" placeholder="在抖音点分享、复制链接，然后粘贴到这里"></textarea><button class="pill full" data-a="grab">存下来</button></div>
+<h2>想学的${want.length ? ` ${want.length} 道` : ''}</h2>${want.map(d => learnRow(d, `${d.vids[0].by ? h(d.vids[0].by) + '　' : ''}${d.ing.length ? '配料记好了，可以开做' : '<span class="warn">还没记配料</span>'}`)).join('') || '<p class="sub">两个人都可以往这里存。看到想吃的先存着，有空再学。</p>'}
+<button class="dosecard" data-a="dose"><span><b>该放多少料？</b>选做法，填重量，直接告诉你放几勺</span>${ICON.go}</button>
+<h2>搜一道菜</h2><div class="hunt"><input id="hunt-in" placeholder="想做什么菜" aria-label="想做什么菜" maxlength="20"><button class="pill" data-a="hunt">去抖音搜</button></div>
+${next.length ? `<h2>下一道学这个</h2>${next.map(x => learnRow(x.d, h(x.why))).join('')}` : ''}
+<h2>更多灵感</h2><div class="chips">${tags.map(t => `<button data-a="itag" data-id="${t}" class="${t === ideaTag ? 'on' : ''}">${t}</button>`).join('')}</div><div class="cards">${ds.map(d => `<article><button class="pic" data-a="dish" data-id="${d.id}" aria-label="看${d.name}的做法">${dishArt(d)}</button><h3>${d.name}</h3><p>${d.desc}</p>${dish(d.id) ? '<button class="pill" disabled>已在菜单里</button>' : `<button class="pill full" data-a="take" data-id="${d.id}">加入菜单</button>`}</article>`).join('')}</div></div>`;
 };
+let grabbed = null;
+const grabSheet = text => {
+  const s = parseShare(text), known = [...S.dishes, ...IDEAS].map(d => d.name), name = guessName(s, known);
+  if (!s.url && !name) return toast('先把抖音的分享内容粘贴进来');
+  grabbed = s;
+  sheet('存成想学的菜', `${s.url ? `<div class="vid"><span class="grow"><b>${h(s.title || '教程视频')}</b><small>${h(s.by || '视频链接')}</small></span></div>` : '<p class="sub">没有找到视频链接，只存菜名。</p>'}<label class="f">菜名（不对就改一下）<input id="grab-name" maxlength="30" value="${h(name)}"></label><p class="sub" id="grab-tip" style="margin-top:8px">${grabTip(name)}</p>`, '<button class="pill full" data-a="grab!">存下来</button>');
+};
+const grabTip = n => S.dishes.some(d => d.name === n) ? '菜单里已经有这道菜，视频会挂到它下面。' : IDEAS.some(d => d.name === n) ? '正好有这道菜的用量，会一起加进菜单。' : '先存下来，之后边看视频边记配料。';
 
 const mePage = () => {
   const done = S.orders.filter(o => o.status >= 2), top = S.dishes.filter(d => d.sold).sort((a, b) => b.sold - a.sold).slice(0, 3);
   const row = (a, t, s) => `<button class="row" data-a="${a}"><span>${t}<small>${s}</small></span>${ICON.go}</button>`;
   return `<div class="page"><button class="who" data-a="profile"><span class="ava">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</span><span style="flex:1"><h1>${h(S.name)}</h1><span class="sub">${h(S.slogan)}</span></span>${ICON.edit}</button>
-<div class="stat"><span><b>${done.length}</b>一起吃的饭</span><span><b>${S.dishes.length}</b>会做的菜</span><span><b>${done.reduce((a, o) => a + loveSum(o.items), 0)}</b>攒下的爱心</span></div>
+<div class="stat"><span><b>${done.length}</b>一起吃的饭</span><span><b>${S.dishes.filter(d => d.lv).length}</b>会做的菜</span><span><b>${done.reduce((a, o) => a + loveSum(o.items), 0)}</b>攒下的爱心</span></div>
 ${top.length ? `<h2>最常点的</h2>${top.map(d => `<button class="row" data-a="dish" data-id="${h(d.id)}"><span class="pic s">${picOf(d)}</span><span class="grow">${h(d.name)}<small>做过 ${d.sold} 份</small></span>${stars(starOf(d))}</button>`).join('')}` : ''}
 <h2>设置</h2>${row('profile', '忌口和不爱吃的', S.avoid ? h(S.avoid) : '填了之后，点到会提醒')}${row('manage', '管理分类', '改名、排序、设为必选')}${row('invite', '把菜单发给 TA', '对方打开链接就能点菜')}
 ${inFrame ? '' : row('backup', '备份到文件', '包含菜谱、照片和订单，换手机时用')}${row('restore', '从备份恢复', ONLINE ? '会替换掉两个人现有的内容' : '会替换掉这台手机上现有的内容')}${row('tips', '放到手机桌面', '像小程序一样点开就用')}${ONLINE ? row('logout', '退出登录', '下次打开要重新输口令') : ''}${row('reset', '恢复成最初的菜单', '清空自己加的菜和订单')}
 <p class="sub" style="margin-top:16px">${ONLINE ? '内容存在你自己的服务器上，两台手机自动同步。' : '所有内容只存在这台手机的浏览器里，记得偶尔备份。'}</p></div>`;
 };
 
-const NAV = [['kitchen', '厨房', 'hat', kitchen], ['orders', '订单', 'list', ordersPage], ['fridge', '冰箱', 'fridge', fridgePage], ['ideas', '发现', 'find', ideasPage], ['me', '我的', 'me', mePage]];
+const NAV = [['kitchen', '厨房', 'hat', kitchen], ['orders', '订单', 'list', ordersPage], ['fridge', '冰箱', 'fridge', fridgePage], ['ideas', '学菜', 'find', ideasPage], ['me', '我的', 'me', mePage]];
 let lastKey = '';
 const render = () => {
   const key = tab + sub, keep = key === lastKey ? $('#view .page')?.scrollTop : 0;
@@ -317,13 +347,60 @@ const paintCart = () => {
 };
 
 /* ---------- 弹层内容 ---------- */
+let scale = 1;
+const SCALES = [[.5, '半份'], [1, '一份'], [1.5, '一份半'], [2, '两份']];
+const ingRow = ([n, q0]) => { const q = scaleQty(q0, scale), t = hint(n, q); return `<li><span>${h(n)}</span><span><b>${h(q)}</b>${t ? `<small>${h(t)}</small>` : ''}</span></li>`; };
+const searchWords = d => [S.chef, d.name].filter(Boolean).join(' ');
+const logText = l => `${['淡了', '咸淡刚好', '咸了'][l.s + 1]}${l.t ? '，' + l.t : ''}`;
 const dishSheet = id => {
   const d = dish(id) || IDEAS.find(x => x.id === id); if (!d) return;
-  const mine = !!dish(id), bad = avoidHit(d);
-  sheet(h(d.name), `<div class="big">${picOf(d)}</div><div class="meta" style="margin-top:12px;gap:14px">${stars(starOf(d))}${mine ? `<span>${d.rn ? `${d.rn} 次评价` : '主厨推荐'}</span><span>销量 ${d.sold}</span>` : ''}${lovePill(d.love)}</div>${d.desc ? `<p style="margin-top:8px">${h(d.desc)}</p>` : ''}${bad.length ? `<p class="warn" style="margin-top:8px">注意：有忌口的 ${h(bad.join('、'))}</p>` : ''}
-${d.ing.length ? `<h3>食材</h3><ul class="ings">${d.ing.map(([a, b]) => `<li><span>${h(a)}</span><span>${h(b)}</span></li>`).join('')}</ul>` : ''}${d.steps.length ? `<h3>做法</h3><p class="sub">做完一步点一下，不怕忘记做到哪。</p><div class="steps">${d.steps.map(s => `<button data-a="step" aria-pressed="false">${h(s)}</button>`).join('')}</div>` : ''}${!d.ing.length && !d.steps.length ? '<p class="sub" style="margin-top:14px">还没写做法，点“编辑”补上。</p>' : ''}${d.link ? `<p style="margin-top:12px"><a href="${h(d.link)}" target="_blank" rel="noopener noreferrer" style="color:var(--deep);font-weight:600">打开教程链接</a></p>` : ''}`,
-    mine ? `<button class="pill" data-a="edit" data-id="${h(id)}">编辑</button><button class="pill full" style="flex:2" data-a="want" data-id="${h(id)}">想吃这个</button>` : `<button class="pill full" data-a="take" data-id="${h(id)}">加入菜单</button>`);
+  const mine = !!dish(id), bad = avoidHit(d), log = d.log || [], last = log.at(-1);
+  sheet(h(d.name), `<i hidden data-dish="${h(id)}"></i><div class="big">${picOf(d)}</div><div class="meta" style="margin-top:12px;gap:14px;flex-wrap:wrap">${stars(starOf(d))}${mine ? `<span>${d.rn ? `${d.rn} 次评价` : LV[d.lv]}</span><span>销量 ${d.sold}</span>` : ''}${lovePill(d.love)}</div>${d.desc ? `<p style="margin-top:8px">${h(d.desc)}</p>` : ''}${bad.length ? `<p class="warn" style="margin-top:8px">注意：有忌口的 ${h(bad.join('、'))}</p>` : ''}${last ? `<div class="tip"><b>上次（${dayName(last.d)}）：</b>${h(logText(last))}</div>` : ''}
+${d.vids.map((v, i) => `<div class="vid"><span class="grow"><b>${h(v.t || '教程视频')}</b><small>${h(v.by || '视频链接')}</small></span><button class="pill" data-a="vidcopy" data-id="${h(id)}" data-n="${i}">复制</button><a class="pill full" href="${h(v.u)}" target="_blank" rel="noopener noreferrer">去看</a></div>`).join('')}
+<div class="chips" style="margin-top:12px"><button data-a="hunt" data-id="${h(d.name)}">去抖音搜这道菜</button></div>
+${d.ing.length ? `<h3>食材</h3><div class="chips">${SCALES.map(([k, t]) => `<button data-a="scale" data-id="${h(id)}" data-n="${k}" class="${scale === k ? 'on' : ''}" aria-pressed="${scale === k}">${t}</button>`).join('')}</div>${scale > 1 ? '<p class="sub" style="margin-top:8px">加量做的时候，盐和酱油先放八成，尝了再补。</p>' : ''}<ul class="ings">${d.ing.map(ingRow).join('')}</ul><p class="sub" style="margin-top:8px">大勺15毫升、小勺5毫升，都是平勺，按量勺算。</p>` : ''}${d.steps.length ? `<h3>做法</h3><ol class="howto">${d.steps.map(s => `<li>${h(s)}</li>`).join('')}</ol>` : ''}${!d.ing.length || !d.steps.length ? `<div class="tip">${d.ing.length ? '还没记做法' : '还没记配料'}。点“编辑”，边看视频边记，下次就不用再翻视频了。</div>` : ''}
+${log.length > 1 ? `<h3>做菜记录</h3>${[...log].reverse().slice(1, 6).map(l => `<p class="sub">${dayName(l.d)}：${h(logText(l))}</p>`).join('')}` : ''}`,
+    mine ? `<button class="pill" data-a="edit" data-id="${h(id)}">编辑</button><button class="pill" data-a="want" data-id="${h(id)}">想吃</button>${d.steps.length ? `<button class="pill full" style="flex:1.6" data-a="cook" data-id="${h(id)}">开始做</button>` : ''}` : `<button class="pill full" data-a="take" data-id="${h(id)}">加入菜单</button>`);
 };
+
+/* ---------- 跟着做：一步一屏，用量和计时都在眼前 ---------- */
+let cook = null, timers = [], tick = 0, audio = null, awake = null;
+try { cook = JSON.parse(localStorage.getItem('cook')); if (cook && (!okId(cook.id) || Date.now() - cook.at > 864e5)) cook = null; } catch { /* 没有记录 */ }
+const keepCook = () => { try { cook ? localStorage.setItem('cook', JSON.stringify(cook)) : localStorage.removeItem('cook'); } catch { /* 不影响做菜 */ } };
+const clock = s => `${s >= 3600 ? Math.floor(s / 3600) + ':' : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+const cookSheet = () => {
+  const d = cook && dish(cook.id); if (!d || !d.steps.length) { cook = null; keepCook(); return closeSheet(); }
+  scale = cook.k; const n = d.steps.length, i = cook.i = Math.min(cook.i, n), step = d.steps[i - 1]; cook.at = Date.now(); keepCook();
+  const last = d.log.at(-1), use = i ? usedIn(step, d.ing) : [];
+  const warn = last ? `<div class="tip"><b>上次：</b>${h(logText(last))}</div>` : '';
+  sheet(`${h(d.name)}`, `<div class="prog"><i style="width:${i / n * 100}%"></i></div>${i === 0
+    ? `<h3>先把料备齐</h3><p class="sub">称好放在手边，开火以后就不会手忙脚乱。</p>${warn}${d.ing.map(([a, q0]) => { const q = scaleQty(q0, scale), t = hint(a, q); return `<label class="check"><input type="checkbox"><span>${h(a)}</span><small><b>${h(q)}</b>${t ? ` ${h(t)}` : ''}</small></label>`; }).join('') || '<p>这道菜还没记配料。</p>'}`
+    : `<p class="sub" style="margin-top:14px">第 ${i} 步，共 ${n} 步</p><p class="now">${h(step)}</p>${use.length ? `<h3>这一步用到</h3><ul class="ings wide">${use.map(ingRow).join('')}</ul><p class="sub" style="margin-top:6px">这里写的是整道菜的总量，分几次放的话自己留一点。</p>` : ''}${timesIn(step).map(t => `<button class="pill timer" data-a="timer" data-n="${t.s}" data-id="${h(d.name)}">计时 ${h(t.t)}</button>`).join('')}`}<div id="timers"></div>`,
+    `<button class="pill" data-a="${i ? 'prev' : 'quit'}">${i ? '上一步' : '先不做'}</button><button class="pill full" style="flex:2" data-a="${i === n ? 'done' : 'nextstep'}">${i === 0 ? '料备好了' : i === n ? '出锅了' : '下一步'}</button>`);
+  paintTimers();
+};
+const paintTimers = () => {
+  const now = Date.now(); let ring = false;
+  for (const t of timers) if (!t.rang && t.end <= now) { t.rang = ring = true; }
+  if (ring) { beep(); navigator.vibrate?.([400, 200, 400, 200, 400]); toast('时间到了，去看看锅'); }
+  const box = $('#timers'); if (box) box.innerHTML = timers.map((t, i) => `<div class="count ${t.rang ? 'over' : ''}"><b>${t.rang ? '时间到' : clock(Math.ceil((t.end - now) / 1000))}</b><span>${h(t.label)}</span><button class="round" data-a="untime" data-id="${i}" aria-label="关掉这个计时">${ICON.x}</button></div>`).join('');
+  if (!timers.some(t => !t.rang)) { clearInterval(tick); tick = 0; }
+};
+const beep = () => { try { for (let i = 0; i < 6; i++) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .45; o.frequency.value = i % 2 ? 660 : 880; g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .4); } } catch { /* 没有声音时，还有震动和提示 */ } };
+const stayOn = async () => { try { awake = await navigator.wakeLock.request('screen'); } catch { /* 不支持就算了 */ } };
+const doneSheet = () => {
+  const d = dish(cook?.id); if (!d) return closeSheet();
+  sheet('这次做得怎么样', `<h3>咸淡</h3><div class="chips" id="d-salt">${[[-1, '淡了'], [0, '刚好'], [1, '咸了']].map(([v, t]) => `<button data-a="salt" data-id="${v}" class="${v ? '' : 'on'}">${t}</button>`).join('')}</div><label class="check" id="d-fix" hidden><input type="checkbox" id="d-auto" checked><span></span></label>
+<label class="f">记一句给下次的自己<textarea id="d-note" rows="3" maxlength="200" placeholder="比如：火小一点，豆角再多焖两分钟"></textarea></label><h3>熟练度</h3><div class="chips" id="d-lv">${[[1, '还要练'], [2, '拿手了']].map(([v, t]) => `<button data-a="lv" data-id="${v}" class="${v === Math.max(1, d.lv) ? 'on' : ''}">${t}</button>`).join('')}</div>`, '<button class="pill full" data-a="done!">记下来</button>');
+};
+
+/* ---------- 下料参考 ---------- */
+let doseAt = { i: 1, g: 500, t: 1 };
+const doseHtml = () => dose(doseAt.i, doseAt.g, doseAt.t).map(([n, q]) => { const t = hint(n, q); return `<li><span>${n}</span><span><b>${q}</b>${t ? `<small>${t}</small>` : ''}</span></li>`; }).join('');
+const doseSheet = () => sheet('该放多少料', `<h3>做什么</h3><div class="chips">${DOSE.map((x, i) => `<button data-a="dosekind" data-id="${i}" class="${doseAt.i === i ? 'on' : ''}">${x[0]}</button>`).join('')}</div>
+<label class="f">${DOSE[doseAt.i][1]}有多重（克）<input id="dose-g" type="number" inputmode="numeric" min="50" max="5000" value="${doseAt.g}"></label>
+${DOSE[doseAt.i][2].some(x => x[3]) ? `<h3>口味</h3><div class="chips">${[[.8, '清淡'], [1, '中等'], [1.2, '偏咸']].map(([v, t]) => `<button data-a="dosetaste" data-id="${v}" class="${doseAt.t === v ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
+<h3>放这些</h3><ul class="ings wide" id="dose-out">${doseHtml()}</ul><div class="tip">${DOSE[doseAt.i][3]}</div><p class="sub" style="margin-top:10px">这是家常做法的参考量，不同牌子的酱油和豆瓣酱咸度不一样。第一次先放八成，尝了再补。大勺15毫升、小勺5毫升，都是平勺。</p>`);
 
 let pick = { day: 0, meal: 2 }, note = '';
 const cartSheet = () => {
@@ -351,18 +428,23 @@ const rateSheet = id => {
   sheet('好吃吗', o.items.map(i => `<div class="row"><span class="pic s">${picOf(anyDish(i))}</span><span class="grow">${h(i.name)}${starBtns(5, i.id)}</span></div>`).join(''), `<button class="pill full" data-a="rate!" data-id="${h(id)}">提交评价</button>`);
 };
 
+const QUICK = ['食用油 1大勺', '盐 3克', '生抽 15毫升', '老抽 5毫升', '蚝油 10克', '料酒 15毫升', '白糖 5克', '香醋 10毫升', '淀粉 5克', '豆瓣酱 15克', '大蒜 3瓣', '生姜 3片'];
+const vidText = v => (v.by ? `【${v.by}的作品】` : '') + `${v.t || ''} ${v.u}`.trim();
+const readVids = t => t.split('\n').map(parseShare).filter(s => s.url).map(s => ({ u: s.url.slice(0, 600), t: s.title, by: s.by }));
 let draft = null; // 正在编辑的菜的照片：undefined 没动过，null 去掉，字符串是新照片
 const editSheet = id => {
-  const d = dish(id) || { id: '', name: '', cat: curCat && S.cats.some(c => c.id === curCat) ? curCat : S.cats[0].id, love: 52, star: 5, desc: '', ing: [], steps: [], link: '', art: 'bowl #f3c677 leaf carrot scal' };
+  const d = dish(id) || { id: '', name: '', cat: curCat && S.cats.some(c => c.id === curCat) ? curCat : S.cats[0].id, love: 52, star: 5, desc: '', ing: [], steps: [], vids: [], lv: 0, art: 'bowl #f3c677 leaf carrot scal' };
   draft = { d, photo: undefined };
   sheet(id ? '编辑菜谱' : '添加菜品', `<button class="photo" data-a="shoot"><span class="big" id="shot">${id ? picOf(d) : dishArt(d)}</span><span>${ICON.camera}换照片</span></button>
 <label class="f">菜名<input id="f-name" maxlength="30" value="${h(d.name)}" placeholder="比如：红烧排骨"></label>
 <div class="pair"><label class="f">分类<select id="f-cat">${S.cats.map(c => `<option value="${h(c.id)}" ${c.id === d.cat ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select></label><label class="f">爱心价<input id="f-love" type="number" inputmode="numeric" min="0" max="99999" value="${h(d.love)}"></label></div>
 <div class="f" style="margin-top:14px;font-size:15px;font-weight:600">推荐星级${starBtns(d.star, 'edit')}</div>
 <label class="f">一句话介绍<input id="f-desc" maxlength="80" value="${h(d.desc)}" placeholder="可以不写"></label>
-<label class="f">食材（一行一样，名字和用量空一格）<textarea id="f-ing" rows="5" placeholder="排骨 500克&#10;生抽 20毫升">${h(d.ing.map(i => i.join(' ').trim()).join('\n'))}</textarea></label>
+${d.vids.length ? `<div class="tip">一边看视频一边记，听到什么就记什么。听不准的先写“两勺”，做完一次再调。</div>` : ''}<label class="f">食材（一行一样，也可以把视频文案整段粘进来）<textarea id="f-ing" rows="6" placeholder="五花肉500克，生抽两勺，盐少许">${h(d.ing.map(i => i.join(' ').trim()).join('\n'))}</textarea></label>
+<div class="chips quick"><button data-a="tidy" class="on">整理成一行一样</button>${QUICK.map(q => `<button data-a="quick" data-id="${q}">${q.split(' ')[0]}</button>`).join('')}</div>
 <label class="f">做法（一行一步）<textarea id="f-steps" rows="6" placeholder="排骨焯水&#10;炒糖色">${h(d.steps.join('\n'))}</textarea></label>
-<label class="f">教程链接<input id="f-link" inputmode="url" value="${h(d.link)}" placeholder="粘贴抖音、小红书的分享内容也行"></label>`,
+<label class="f">教程视频（粘贴抖音的分享内容，一行一个）<textarea id="f-vids" rows="3">${h(d.vids.map(vidText).join('\n'))}</textarea></label>
+<div class="f" style="margin-top:14px;font-size:15px;font-weight:600">熟练度<div class="chips" id="f-lv" style="margin-top:6px;font-weight:400">${LV.map((t, i) => `<button type="button" data-a="lv" data-id="${i}" class="${d.lv === i ? 'on' : ''}">${t}</button>`).join('')}</div></div>`,
     `${id ? `<button class="pill" data-a="del" data-id="${h(id)}">删除</button>` : ''}<button class="pill full" style="flex:2" data-a="save!" data-id="${h(id || '')}">保存</button>`);
 };
 const manageSheet = () => sheet('管理分类', `<p class="sub">点名字就能改。标成“必选”的分类，下单时没点会提醒。</p>${S.cats.map((c, i) => `<div class="catrow"><input data-catname="${h(c.id)}" value="${h(c.name)}" maxlength="8" aria-label="分类名"><button class="must" data-a="must" data-id="${h(c.id)}" aria-pressed="${c.must}">必选</button><button data-a="mv" data-id="${h(c.id)}" data-n="-1" ${i ? '' : 'disabled'} aria-label="上移${h(c.name)}">${ICON.up}</button><button data-a="mv" data-id="${h(c.id)}" data-n="1" ${i < S.cats.length - 1 ? '' : 'disabled'} aria-label="下移${h(c.name)}">${ICON.down}</button><button data-a="rmcat" data-id="${h(c.id)}" aria-label="删除${h(c.name)}">${ICON.trash}</button></div>`).join('')}`, '<button class="pill" data-a="addcat">新增分类</button><button class="pill full" data-a="close">好了</button>');
@@ -370,7 +452,7 @@ const foodSheet = id => {
   const f = S.fridge.find(x => x.id === id) || { name: '', qty: '', exp: '' };
   sheet(id ? '修改食材' : '放入食材', `<label class="f">食材<input id="g-name" maxlength="20" value="${h(f.name)}" placeholder="比如：鸡蛋"></label><div class="pair"><label class="f">数量<input id="g-qty" maxlength="20" value="${h(f.qty)}" placeholder="10个"></label><label class="f">到期日<input id="g-exp" type="date" value="${h(f.exp)}"></label></div>`, `<button class="pill full" data-a="food!" data-id="${h(id || '')}">保存</button>`);
 };
-const profileSheet = () => { draft = { d: { id: '_ava' }, photo: undefined }; sheet('厨房资料', `<button class="photo" data-a="shoot"><span class="big" id="shot" style="width:130px;aspect-ratio:1;margin:auto">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</span><span style="right:calc(50% - 60px)">${ICON.camera}换头像</span></button><label class="f">厨房名字<input id="p-name" maxlength="16" value="${h(S.name)}"></label><label class="f">介绍<input id="p-slogan" maxlength="50" value="${h(S.slogan)}"></label><label class="f">忌口和不爱吃的<input id="p-avoid" maxlength="100" value="${h(S.avoid)}" placeholder="香菜、花生"></label><p class="sub" style="margin-top:6px">多样东西用顿号隔开。</p>`, '<button class="pill full" data-a="profile!">保存</button>'); };
+const profileSheet = () => { draft = { d: { id: '_ava' }, photo: undefined }; sheet('厨房资料', `<button class="photo" data-a="shoot"><span class="big" id="shot" style="width:130px;aspect-ratio:1;margin:auto">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</span><span style="right:calc(50% - 60px)">${ICON.camera}换头像</span></button><label class="f">厨房名字<input id="p-name" maxlength="16" value="${h(S.name)}"></label><label class="f">介绍<input id="p-slogan" maxlength="50" value="${h(S.slogan)}"></label><label class="f">忌口和不爱吃的<input id="p-avoid" maxlength="100" value="${h(S.avoid)}" placeholder="香菜、花生"></label><label class="f">常看的抖音博主<input id="p-chef" maxlength="20" value="${h(S.chef)}" placeholder="搜菜时会带上名字"></label><p class="sub" style="margin-top:6px">忌口有好几样的话，用顿号隔开。</p>`, '<button class="pill full" data-a="profile!">保存</button>'); };
 
 let shareText = '';
 const shareSheet = (title, text, tip) => {
@@ -397,7 +479,7 @@ const unpack = async t => {
   return JSON.parse(new TextDecoder().decode(b));
 };
 const linkFor = async o => `${location.origin}${location.pathname}#x=${await pack(o)}`;
-const bare = d => { const { id, cat, name, love, star, art, desc, link, ing, steps } = d; return { id, cat, name, love, star, art, desc, link, ing, steps }; };
+const bare = d => { const { id, cat, name, love, star, art, desc, vids, lv, ing, steps } = d; return { id, cat, name, love, star, art, desc, vids, lv, ing, steps }; };
 const menuPack = () => {
   const base = new Map(MENU.map(d => [d.id, JSON.stringify(bare(d))]));
   return { k: 'm', name: S.name, slogan: S.slogan, cats: S.cats, set: S.dishes.map(bare).filter(d => base.get(d.id) !== JSON.stringify(d)), gone: S.gone };
@@ -436,28 +518,30 @@ const readHash = async () => {
 };
 const takeMenu = () => {
   const m = incoming, put = new Map(S.dishes.map(d => [d.id, d])), changed = new Set(m.set.map(d => d.id));
-  for (const d of MENU) if (!changed.has(d.id)) put.set(d.id, { ...structuredClone(d), sold: 0, rs: 0, rn: 0, ...pickStats(put.get(d.id)) });
-  for (const d of m.set) put.set(d.id, { ...d, sold: 0, rs: 0, rn: 0, ...pickStats(put.get(d.id)) });
+  for (const d of MENU) if (!changed.has(d.id)) put.set(d.id, { ...structuredClone(d), ...ZERO, log: [], ...pickStats(put.get(d.id)) });
+  for (const d of m.set) put.set(d.id, { ...d, ...ZERO, log: [], ...pickStats(put.get(d.id)) });
   for (const g of m.gone) put.delete(g);
   const oldCats = S.cats; S.name = m.name || S.name; S.slogan = m.slogan; S.gone = m.gone; S.dishes = [...put.values()];
   S.cats = [...m.cats, ...oldCats.filter(c => !m.cats.some(n => n.id === c.id) && S.dishes.some(d => d.cat === c.id))];
   for (const d of S.dishes) if (!S.cats.some(c => c.id === d.cat)) d.cat = S.cats[0].id;
   tab = 'kitchen'; sub = 'menu'; save(); render();
 };
-const pickStats = d => d ? { sold: d.sold, rs: d.rs, rn: d.rn } : {};
+const pickStats = d => d ? { sold: d.sold, rs: d.rs, rn: d.rn, log: d.log } : {};
 
 /* ---------- 随机选 ---------- */
 let luck = [], luckMode = 1, luckT;
 const rnd = a => a[Math.random() * a.length | 0];
 const roll = () => {
   const ok = S.dishes.filter(d => !avoidHit(d).length), pool = ok.length ? ok : S.dishes, musts = S.cats.filter(c => c.must).map(c => c.id), light = ['fruit', 'sweet', 'noodle', 'congee', ...musts];
-  if (luckMode === 1) return [rnd(pool)];
+  const known = pool.filter(d => d.lv), unknown = pool.filter(d => !d.lv);
+  if (luckMode === 1) return [rnd(known.length ? known : pool)];
+  if (luckMode === 2) return [rnd(unknown.length ? unknown : pool)];
   const out = [], staple = pool.filter(d => musts.includes(d.cat)); if (staple.length) out.push(rnd(staple));
   const mains = pool.filter(d => !light.includes(d.cat)); while (out.length < 3 && mains.length) { const d = mains.splice(Math.random() * mains.length | 0, 1)[0]; if (!out.some(o => o.cat === d.cat) || mains.length < 3) out.push(d); }
   return out.length ? out : [rnd(pool)];
 };
 const luckSheet = done => {
-  sheet('今天吃什么', `<div class="chips" style="justify-content:center">${[[1, '来一道'], [3, '配一桌']].map(([n, t]) => `<button data-a="luckmode" data-id="${n}" class="${luckMode === n ? 'on' : ''}">${t}</button>`).join('')}</div><div class="spin" style="margin-top:18px"><div class="pics ${luck.length > 1 ? 'many' : ''}">${luck.map(d => `<div class="pic">${picOf(d)}</div>`).join('')}</div><h3>${h(luck.map(d => d.name).join('、'))}</h3><p class="sub">${done ? '就决定是你了' : '正在挑…'}</p></div>`, `<button class="pill" data-a="lucky" ${done ? '' : 'disabled'}>换一个</button><button class="pill full" data-a="lucky!" ${done ? '' : 'disabled'}>就吃这个</button>`);
+  sheet('今天吃什么', `<div class="chips" style="justify-content:center">${[[1, '会做的'], [2, '学道新的'], [3, '配一桌']].map(([n, t]) => `<button data-a="luckmode" data-id="${n}" class="${luckMode === n ? 'on' : ''}">${t}</button>`).join('')}</div><div class="spin" style="margin-top:18px"><div class="pics ${luck.length > 1 ? 'many' : ''}">${luck.map(d => `<div class="pic">${picOf(d)}</div>`).join('')}</div><h3>${h(luck.map(d => d.name).join('、'))}</h3><p class="sub">${done ? '就决定是你了' : '正在挑…'}</p></div>`, `<button class="pill" data-a="lucky" ${done ? '' : 'disabled'}>换一个</button><button class="pill full" data-a="lucky!" ${done ? '' : 'disabled'}>就吃这个</button>`);
 };
 const spin = () => {
   if (!S.dishes.length) return toast('菜单还是空的');
@@ -470,12 +554,45 @@ const spin = () => {
 const A = {
   tab: b => { tab = b.dataset.id; query = null; render(); }, sub: b => { sub = b.dataset.id; tab = 'kitchen'; query = null; render(); },
   close: closeSheet, no: () => $('#ask').close(), yes: () => { $('#ask').close(); const f = askYes; askYes = null; f?.(); },
-  cat: b => { if (query !== null) { query = null; render(); } const s = $(`section[data-cat="${b.dataset.id}"]`); lockSpy = Date.now() + 700; $('#list').scrollTo({ top: s.offsetTop, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); markCat(b.dataset.id); },
+  cat: b => { if (query !== null) { query = null; render(); } const s = $(`section[data-cat="${b.dataset.id}"]`); if (!s) return; lockSpy = Date.now() + 700; $('#list').scrollTo({ top: s.offsetTop, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); markCat(b.dataset.id); },
   search: () => { sub = 'menu'; listTop = $('#list')?.scrollTop || listTop; query = ''; render(); $('#q').focus(); }, unsearch: () => { query = null; render(); },
   inc: b => { S.cart[b.dataset.id] = Math.min(99, (S.cart[b.dataset.id] || 0) + 1); save(); paintCart(); if (b.closest('[data-cartstep]')) keepNote(cartSheet); },
   dec: b => { const id = b.dataset.id; if (!(--S.cart[id] > 0)) delete S.cart[id]; save(); paintCart(); if (b.closest('[data-cartstep]')) keepNote(cartSheet); },
-  dish: b => dishSheet(b.dataset.id), want: b => { S.cart[b.dataset.id] = (S.cart[b.dataset.id] || 0) + 1; save(); closeSheet(); paintCart(); toast('已经放进购物车'); },
-  step: b => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'),
+  dish: b => { scale = 1; dishSheet(b.dataset.id); }, want: b => { S.cart[b.dataset.id] = (S.cart[b.dataset.id] || 0) + 1; save(); closeSheet(); paintCart(); toast('已经放进购物车'); },
+  only: b => { only = +b.dataset.id; listTop = 0; $('#list').scrollTop = 0; render(); },
+  scale: b => { scale = +b.dataset.n; const y = $('#sheet .body').scrollTop; dishSheet(b.dataset.id); $('#sheet .body').scrollTop = y; },
+  vidcopy: async b => { const v = dish(b.dataset.id)?.vids[b.dataset.n]; if (v) toast(await copy(`复制打开抖音，看看${vidText(v)}`) ? '复制好了，打开抖音就能看' : '复制不了，点“去看”试试'); },
+  hunt: async b => { const w = b.dataset.id || $('#hunt-in').value.trim(); if (!w) { $('#hunt-in').focus(); return toast('写一下想做什么菜'); } const kw = searchWords({ name: w }); const ok = await copy(kw);
+    sheet('去抖音搜', `<div class="msg">${h(kw)}</div><p style="margin-top:12px">${ok ? '已经复制好了。打开抖音，点右上角的搜索，粘贴就行。' : '复制不了，请照着上面的字去抖音搜。'}</p><p class="sub" style="margin-top:8px">找到合适的视频后，点分享、复制链接，回来贴到“学菜”里。</p>`, `<a class="pill" href="https://www.douyin.com/search/${encodeURIComponent(kw)}" target="_blank" rel="noopener noreferrer">用网页打开</a><button class="pill full" data-a="close">知道了</button>`); },
+  grab: () => grabSheet($('#share-in').value),
+  'grab!': () => {
+    const name = $('#grab-name').value.trim(); if (!name) { $('#grab-name').focus(); return toast('写个菜名'); }
+    const v = grabbed.url ? { u: grabbed.url.slice(0, 600), t: grabbed.title, by: grabbed.by } : null, idea = IDEAS.find(d => d.name === name);
+    let d = S.dishes.find(x => x.name === name);
+    if (!d) {
+      const cat = idea ? idea.cat : guessCat(name), id = idea ? idea.id : uid();
+      d = { ...(idea ? structuredClone(idea) : { love: 52, star: 5, art: 'bowl #f3c677 leaf carrot scal', desc: '', tag: '', ing: [], steps: [] }), id, name, cat: S.cats.some(c => c.id === cat) ? cat : S.cats[0].id, vids: [], lv: 0, ...ZERO, log: [] };
+      S.dishes.push(d); S.gone = S.gone.filter(g => g !== id);
+    }
+    if (v && !d.vids.some(x => x.u === v.u)) d.vids = [...d.vids, v].slice(-10);
+    save(); closeSheet(); render(); if ($('#share-in')) $('#share-in').value = ''; toast(`${name}存好了`);
+  },
+  tidy: () => { const t = $('#f-ing'), n = pickIngs(t.value); if (!n.length) return toast('先把配料或视频文案粘进来'); t.value = n.map(i => i.join(' ').trim()).join('\n'); toast('整理好了，检查一下有没有多余的'); },
+  quick: b => { const t = $('#f-ing'), n = b.dataset.id.split(' ')[0]; if (t.value.split('\n').some(l => parseIng(l)[0] === n)) return toast(`${n}已经有了，直接改数量`); t.value = (t.value.trimEnd() + '\n' + b.dataset.id).trimStart(); t.scrollTop = t.scrollHeight; },
+  lv: b => [...b.parentElement.children].forEach(c => c.classList.toggle('on', c === b)),
+  cook: b => { const go = () => { cook = { id: b.dataset.id, i: 0, k: scale, at: Date.now() }; cookSheet(); render(); stayOn(); }; if (cook && cook.id !== b.dataset.id && dish(cook.id)) ask('换一道做？', `${h(dish(cook.id).name)}还没做完，进度会清掉。`, '换', go); else if (cook?.id === b.dataset.id) A.resume(); else go(); },
+  resume: () => { cookSheet(); stayOn(); }, nextstep: () => { cook.i++; cookSheet(); }, prev: () => { cook.i--; cookSheet(); },
+  quit: () => { cook = null; keepCook(); closeSheet(); render(); }, done: () => doneSheet(),
+  timer: b => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* 没有声音也能计时 */ } timers.push({ end: Date.now() + b.dataset.n * 1000, label: `${b.dataset.id} ${b.textContent.replace('计时 ', '')}`, rang: false }); tick ||= setInterval(paintTimers, 500); paintTimers(); toast('开始计时，别锁屏'); },
+  untime: b => { timers.splice(b.dataset.id, 1); paintTimers(); },
+  salt: b => { A.lv(b); const v = +b.dataset.id, d = dish(cook?.id), hit = d ? d.ing.filter(i => SALTY.test(i[0]) && scaleQty(i[1], 2) !== i[1]) : []; $('#d-fix').hidden = !v || !hit.length; $('#d-fix span').textContent = `下次把${hit.map(i => i[0]).join('、')}${v > 0 ? '少放' : '多放'}两成`; },
+  'done!': () => {
+    const d = dish(cook?.id); if (!d) return closeSheet(); const s = +$('#d-salt .on').dataset.id, k = s > 0 ? .8 : 1.2;
+    if (s && !$('#d-fix').hidden && $('#d-auto').checked) d.ing = d.ing.map(([n, q]) => { if (!SALTY.test(n)) return [n, q]; const m = q.match(/^(\d+(?:\.\d+)?)(\s*(?:克|毫升|g|ml).*)$/i); return [n, m ? Math.max(.5, Math.round(m[1] * k * 2) / 2) + m[2] : scaleQty(q, k)]; });
+    d.log = [...d.log, { d: day(), s, t: $('#d-note').value.trim() }].slice(-20); d.lv = +$('#d-lv .on').dataset.id;
+    cook = null; keepCook(); timers = []; awake?.release?.().catch(() => {}); awake = null; save(); closeSheet(); render(); toast('记好了，下次会更好吃');
+  },
+  dose: () => doseSheet(), dosekind: b => { doseAt.i = +b.dataset.id; doseSheet(); }, dosetaste: b => { doseAt.t = +b.dataset.id; doseSheet(); },
   cart: () => cartSheet(), pick: b => { pick[b.dataset.k] = +b.dataset.id; keepNote(cartSheet); },
   clear: () => ask('清空已选的菜？', '选好的菜会全部去掉。', '清空', () => { S.cart = {}; save(); closeSheet(); paintCart(); }),
   'order!': () => {
@@ -493,14 +610,14 @@ const A = {
   new: () => editSheet(''), edit: b => editSheet(b.dataset.id), shoot: () => $('#photo').click(),
   'save!': b => {
     const name = $('#f-name').value.trim(); if (!name) { $('#f-name').focus(); return toast('先写个菜名'); }
-    const link = ($('#f-link').value.match(/https?:\/\/[^\s，。]+/i) || [''])[0], id = b.dataset.id || uid();
-    const n = { ...draft.d, id, name, cat: $('#f-cat').value, love: clamp($('#f-love').value, 0, 99999) | 0, star: +$('[data-rate=edit]').dataset.v, desc: $('#f-desc').value.trim(), link, ing: $('#f-ing').value.split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(\S+)\s+(.+)$/); return m ? [m[1], m[2]] : [s, '']; }), steps: $('#f-steps').value.split('\n').map(s => s.trim()).filter(Boolean) };
-    const old = dish(id); if (old) { for (const k of ['sold', 'rs', 'rn']) delete n[k]; Object.assign(old, n); } else S.dishes.push({ ...n, sold: 0, rs: 0, rn: 0 });
+    const id = b.dataset.id || uid(), ingText = $('#f-ing').value;
+    const n = { ...draft.d, id, name, cat: $('#f-cat').value, love: clamp($('#f-love').value, 0, 99999) | 0, star: +$('[data-rate=edit]').dataset.v, desc: $('#f-desc').value.trim(), vids: readVids($('#f-vids').value), lv: +$('#f-lv .on').dataset.id, ing: ingText.split('\n').some(l => /[,，、；]/.test(l)) ? pickIngs(ingText) : ingText.split('\n').map(parseIng).filter(i => i[0]), steps: $('#f-steps').value.split('\n').map(s => s.trim()).filter(Boolean) };
+    const old = dish(id); if (old) { for (const k of ['sold', 'rs', 'rn']) delete n[k]; Object.assign(old, n); } else S.dishes.push({ ...n, ...ZERO, log: [] });
     if (draft.photo !== undefined) setPhoto(id, draft.photo);
     save(); render(); closeSheet(); toast('保存好了'); if (!old && $('#list')) { const s = $(`section[data-cat="${n.cat}"]`); if (s) $('#list').scrollTop = s.offsetTop; }
   },
   del: b => ask('删除这道菜？', '菜谱和照片都会删掉。', '删除', () => { const id = b.dataset.id; S.dishes = S.dishes.filter(d => d.id !== id); if (!S.gone.includes(id)) S.gone.push(id); delete S.cart[id]; setPhoto(id, null); save(); render(); closeSheet(); }),
-  take: b => { const d = IDEAS.find(x => x.id === b.dataset.id); if (dish(d.id)) return toast('已经在菜单里了'); const n = { ...structuredClone(d), sold: 0, rs: 0, rn: 0 }; if (!S.cats.some(c => c.id === n.cat)) n.cat = S.cats[0].id; S.dishes.push(n); S.gone = S.gone.filter(g => g !== d.id); save(); render(); closeSheet(); toast(`${d.name}加进菜单了`); },
+  take: b => { const d = IDEAS.find(x => x.id === b.dataset.id); if (dish(d.id)) return toast('已经在菜单里了'); const n = { ...structuredClone(d), ...ZERO, log: [] }; if (!S.cats.some(c => c.id === n.cat)) n.cat = S.cats[0].id; S.dishes.push(n); S.gone = S.gone.filter(g => g !== d.id); save(); render(); closeSheet(); toast(`${d.name}加进菜单了`); },
   manage: manageSheet, must: b => { const c = S.cats.find(c => c.id === b.dataset.id); c.must = !c.must; save(); render(); manageSheet(); },
   mv: b => { const i = S.cats.findIndex(c => c.id === b.dataset.id), j = i + +b.dataset.n; [S.cats[i], S.cats[j]] = [S.cats[j], S.cats[i]]; const y = $('#sheet .body').scrollTop; save(); render(); manageSheet(); $('#sheet .body').scrollTop = y; },
   rmcat: b => { const id = b.dataset.id, n = S.dishes.filter(d => d.cat === id).length; if (S.cats.length < 2) return toast('至少要留一个分类'); const to = S.cats.find(c => c.id !== id); ask('删除这个分类？', n ? `里面的 ${n} 道菜会移到“${h(to.name)}”。` : '这个分类是空的。', '删除', () => { S.dishes.forEach(d => { if (d.cat === id) d.cat = to.id; }); S.cats = S.cats.filter(c => c.id !== id); save(); render(); manageSheet(); }); },
@@ -511,7 +628,7 @@ const A = {
   copybuy: async () => toast(await copy(`买菜清单\n${shopping().filter(x => !inFridge(x.n)).map(x => `${x.n} ${x.q.join(' + ')}`).join('\n')}`) ? '清单复制好了' : '复制不了，请截图保存'),
   itag: b => { ideaTag = b.dataset.id; render(); }, lucky: spin, luckmode: b => { luckMode = +b.dataset.id; spin(); },
   'lucky!': () => { for (const d of luck) S.cart[d.id] = (S.cart[d.id] || 0) + 1; save(); closeSheet(); paintCart(); toast('已经放进购物车'); },
-  profile: profileSheet, 'profile!': async () => { S.name = $('#p-name').value.trim() || S.name; S.slogan = $('#p-slogan').value.trim(); S.avoid = $('#p-avoid').value.trim(); if (draft.photo !== undefined) setPhoto('_ava', draft.photo); save(); render(); closeSheet(); toast('保存好了'); },
+  profile: profileSheet, 'profile!': async () => { S.name = $('#p-name').value.trim() || S.name; S.slogan = $('#p-slogan').value.trim(); S.avoid = $('#p-avoid').value.trim(); S.chef = $('#p-chef').value.trim(); if (draft.photo !== undefined) setPhoto('_ava', draft.photo); save(); render(); closeSheet(); toast('保存好了'); },
   invite, share: () => navigator.share({ text: shareText }).catch(() => { /* 自己关掉分享面板不算出错 */ }),
   copy: async () => toast(await copy(shareText) ? '复制好了，去微信粘贴' : '复制不了，请长按上面的文字复制'),
   logout: () => ask('退出登录？', '服务器上的内容不会丢。', '退出', async () => {
@@ -538,7 +655,9 @@ document.addEventListener('click', e => {
   if (b.tagName === 'ARTICLE' && e.target.closest('.step')) return;
   A[b.dataset.a]?.(b);
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; $('#list').innerHTML = listHtml(); $('#list').scrollTop = 0; spy(); } if (e.target.id === 'note') note = e.target.value; });
+document.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; $('#list').innerHTML = listHtml(); $('#list').scrollTop = 0; spy(); } if (e.target.id === 'note') note = e.target.value;
+  if (e.target.id === 'dose-g') { const g = +e.target.value; if (g >= 10 && g <= 10000) { doseAt.g = g; $('#dose-out').innerHTML = doseHtml(); } }
+  if (e.target.id === 'grab-name') $('#grab-tip').textContent = grabTip(e.target.value.trim()); });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.buy) { if (t.checked) S.bought[t.dataset.buy] = day(); else delete S.bought[t.dataset.buy]; save(); render(); }
@@ -561,7 +680,7 @@ $('#restore').addEventListener('change', async e => {
   ask('用备份替换现在的内容？', `备份里有 ${s.dishes.length} 道菜、${s.orders.length} 个订单。`, '替换', async () => {
     for (const k of Object.keys(photos)) await setPhoto(k, null);
     for (const [k, p] of Object.entries(x.photos || {})) if (okId(k) && okPhoto(p)) await setPhoto(k, p);
-    S = s; save(); listTop = 0; render(); toast('恢复好了');
+    S = upgrade(s); save(); listTop = 0; render(); toast('恢复好了');
   });
 });
 window.addEventListener('hashchange', readHash);
@@ -582,9 +701,9 @@ if (ONLINE) {
   render();
   db = await openDb();
   if (ONLINE) {
-    try { const c = await tx('kv', 'readonly', s => s.get('server')), s = cleanState(c?.S); if (s && c.base) { S = s; base = c.base; } } catch { /* 第一次打开 */ }
+    try { const c = await tx('kv', 'readonly', s => s.get('server')), s = cleanState(c?.S); if (s && c.base) { S = upgrade(s); base = c.base; } } catch { /* 第一次打开 */ }
   } else try {
-    const old = cleanState(await tx('kv', 'readonly', s => s.get('state'))); if (old) S = old;
+    const old = cleanState(await tx('kv', 'readonly', s => s.get('state'))); if (old) S = upgrade(old);
     const keys = await tx('photo', 'readonly', s => s.getAllKeys()), vals = await tx('photo', 'readonly', s => s.getAll()); keys.forEach((k, i) => { photos[k] = vals[i]; });
   } catch { /* 第一次打开，或浏览器不让存 */ }
   const hr = new Date().getHours(); pick.meal = hr < 9 ? 0 : hr < 13 ? 1 : hr < 20 ? 2 : 3;

@@ -6,13 +6,24 @@ const CATS = [
   ['congee', '粥'], ['steam', '蒸菜'], ['pot', '砂锅煲'], ['braise', '卤味'], ['fruit', '水果'], ['sweet', '甜品饮料'],
 ].map(([id, name, must]) => ({ id, name, must: !!must }));
 
+// 一开始就算“拿手”的菜；其他菜做过一次会自动变成“做过”
+const SKILLED = ['bean-noodles', 'twice-pork', 'claypot-rice'];
+// 没什么把握的时候，建议先从这几道学起
+const EASY = [['steamed-egg', '不用掌握火候，水和蛋的比例对了就成功'], ['coke-wings', '可乐自带甜味和颜色，几乎不会翻车'], ['tomato-egg', '调料只有盐和糖，十分钟出锅'], ['smashed-cucumber', '不开火，练一下调料汁的比例'], ['corn-rib-soup', '只放盐，剩下的交给时间'], ['pepper-pork', '学会腌肉，很多小炒就都会了']];
+
 const toDish = ([id, cat, name, love, star, art, desc, ing, steps, tag]) => ({
-  id, cat, name, love, star, art, desc, link: '', tag: tag || '',
+  id, cat, name, love, star, art, desc, vids: [], lv: SKILLED.includes(id) ? 2 : 0, tag: tag || '',
   ing: ing.split('|').map(s => { const i = s.indexOf(' '); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; }),
   steps: steps.split('|'),
 });
 
 const MENU = [
+  ['bean-noodles', 'noodle', '豆角焖面', 68, 5, 'pot #a8692f noodle bean pork garlic', '面条吸满肉汁，豆角一定焖熟',
+    '鲜切面 400克|豆角 400克|五花肉 200克|大蒜 5瓣|大葱 1段|生姜 2片|生抽 30毫升|老抽 10毫升|料酒 10毫升|盐 3克|热水 500毫升',
+    '豆角去筋掰成段，五花肉切薄片，大蒜切末，大葱和生姜切碎。|少油中火，把五花肉煸到出油、边缘微黄。|放葱、姜和一半蒜末炒香，下豆角炒3分钟，炒到颜色变深绿。|加料酒、生抽、老抽和盐翻匀，倒热水煮开，盛出一碗汤汁备用。|面条抖散，松松地铺在豆角上，盖盖中小火焖10分钟，中间分两次把汤汁淋在面上。|夹一根豆角尝尝，确认软烂、没有生豆味。汤汁快干时关火，撒剩下的蒜末，用筷子拌匀。'],
+  ['twice-pork', 'stir', '回锅肉', 88, 5, 'plate #b5482a beefslice leaf chili', '煸到肉片卷起来，再下豆瓣酱',
+    '带皮五花肉 400克|蒜苗 4根|郫县豆瓣酱 20克|甜面酱 8克|豆豉 4克|生姜 3片|料酒 15毫升|白糖 3克',
+    '五花肉整块冷水下锅，放姜片和料酒，煮开后中火煮20分钟，筷子能扎透、不冒血水。|捞出放凉，切成薄片。蒜苗斜切，蒜白和蒜叶分开放。|锅里少放油，中火把肉片煸到出油、边缘卷起来。|肉推到一边，转小火，下豆瓣酱炒出红油，再放甜面酱、豆豉和白糖，和肉炒匀。|下蒜白炒30秒，再下蒜叶，大火炒30秒出锅。豆瓣酱已经够咸，不用再放盐。'],
   ['tomato-egg', 'stir', '番茄炒蛋', 52, 5, 'plate #f0793f eggy tomato scal', '酸甜多汁，拌饭能吃两碗',
     '番茄 2个|鸡蛋 3个|小葱 1根|盐 3克|白糖 5克',
     '番茄切块，鸡蛋加一点盐打散。|热锅多放点油，倒入蛋液，凝固后划成大块盛出。|锅里补少许油，下番茄中火炒出汁，加盐和白糖。|倒回鸡蛋翻匀，撒葱花出锅。'],

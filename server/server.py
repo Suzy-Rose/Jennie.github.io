@@ -36,7 +36,7 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
          '.png': 'image/png', '.webmanifest': 'application/manifest+json'}
 ID = re.compile(r'^[\w-]{1,40}$', re.ASCII)
 LISTS = ('dishes', 'orders', 'fridge')              # 按 id 合并的列表
-VALUES = {'name': str, 'slogan': str, 'avoid': str, 'cats': list, 'gone': list}  # 整个替换的值
+VALUES = {'name': str, 'slogan': str, 'avoid': str, 'chef': str, 'cats': list, 'gone': list}  # 整个替换的值
 BAD_KEYS = ('__proto__', 'constructor', 'prototype')
 MAX_JSON, MAX_PHOTO, KEEP_BACKUPS = 4 << 20, 4 << 20, 14
 
