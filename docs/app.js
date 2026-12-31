@@ -11,11 +11,11 @@ const dayName = s => ({ '-1': '昨天', 0: '今天', 1: '明天', 2: '后天' }[
 const MEALS = ['早餐', '午餐', '晚餐', '夜宵'];
 const STATES = ['待接单', '制作中', '开饭啦', '已评价'];
 const inFrame = window.top !== window.self; // 预览页里没有自己的网址，不能发链接
-const ONLINE = !!$('meta[name=kitchen-server]'); // 由 server.py 打开时，数据存服务器、两台手机同步
+const APP = $('meta[name=kitchen-server]')?.content, ONLINE = !!APP; // 由 server.py 打开时，菜单存服务器、两台手机同步；APP 是网页版本
 const canLink = !inFrame && /^https?:$/.test(location.protocol);
 
-/* ---------- 存储：数据和照片都只存在这台手机上 ---------- */
-let db = null;
+/* ---------- 存在这台手机上的东西 ---------- */
+let db = null, DEV = '';
 const openDb = () => new Promise(ok => {
   try {
     const r = indexedDB.open('kitchen', 1);
@@ -28,12 +28,11 @@ const tx = (store, mode, fn) => new Promise((ok, no) => {
   const t = db.transaction(store, mode), r = fn(t.objectStore(store));
   t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error);
 });
-const photos = Object.create(null); // 菜的 id 对应单独上传的封面，_ava 是头像，其余是 S.shots 里自己做的照片
 const blank = () => ({ sold: 0, rs: 0, rn: 0, log: [], cover: '' }); // cover：用自己做的哪张照片当封面
 const fresh = () => ({
   v: 1, name: '老婆大人的小厨房', slogan: '想吃什么随便点，今天也是你的专属大厨', avoid: '', chef: '村驴',
   cats: structuredClone(CATS), dishes: MENU.map(d => ({ ...structuredClone(d), ...blank() })),
-  gone: [], cart: {}, orders: [], fridge: [], shots: [], bought: {},
+  gone: [], cart: {}, orders: [], fridge: [], shots: [], rates: [], ava: '', bought: {},
 });
 let S = fresh(), warned = false;
 const save = () => { if (ONLINE) flushSoon(); return keepLocal(); };
@@ -41,17 +40,48 @@ const keepLocal = () => tx('kv', 'readwrite', s => s.put(structuredClone(ONLINE 
   if (ONLINE) return; // 反正服务器上有
   if (!warned) { warned = true; toast('这个浏览器不让保存数据，关掉页面就会丢'); }
 });
-const setPhoto = async (id, data) => { // 存好了返回 true；没存上就恢复原样，返回 false
-  const old = photos[id]; if (data) photos[id] = data; else delete photos[id];
-  if (!data && !old) return true;
-  try {
-    if (ONLINE) {
-      const r = await api('photo/' + id, data ? { method: 'PUT', body: toBlob(data) } : { method: 'DELETE' });
-      if (data && r.ver) photos[id] = `api/photo/${id}?v=${r.ver}`;
-    } else if (db) await tx('photo', 'readwrite', s => data ? s.put(data, id) : s.delete(id)); // 没有 db 的浏览器什么都存不了，先放在内存里
-    return true;
-  } catch { if (old) photos[id] = old; else delete photos[id]; render(); return false; }
+const kv = (k, v) => tx('kv', v === undefined ? 'readonly' : 'readwrite', s => v === undefined ? s.get(k) : s.put(v, k)).catch(() => undefined);
+
+/* 照片都存在手机里，服务器只帮忙转手。一张照片存进去就不再变，换照片就是换一个 id，所以两台手机比一比 id 就知道缺哪张。
+   看到哪张才读哪张，攒几年也不会越来越慢 */
+const store = new Map(); // 这台手机有的照片：id → { up, blob }。up：已经交给服务器转过；blob：没能写进手机，只留在内存里的才有
+const photos = Object.create(null); // 已经读出来的：id → 能直接显示的地址
+const keepPhoto = async (id, blob, up) => { // 存好了返回 true
+  if (db) try { const b = await blob.arrayBuffer(); await tx('photo', 'readwrite', s => s.put({ t: blob.type, b }, id)); } catch { return false; }
+  store.set(id, db ? { up } : { up, blob }); if (up) keepUp(); return true;
 };
+const keepUp = () => kv('up', [...store].filter(([, p]) => p.up).map(([id]) => id));
+const newPhoto = async data => { const id = uid(), b = toBlob(data); if (!await keepPhoto(id, b, false)) return ''; photos[id] = URL.createObjectURL(b); return id; }; // 返回照片 id，没存上返回空
+const readPhoto = async id => { // 没有的话返回 undefined
+  const p = store.get(id); if (!p || p.blob) return p?.blob;
+  const v = await tx('photo', 'readonly', s => s.get(id)); return typeof v === 'string' ? toBlob(v) : v && new Blob([v.b], { type: v.t }); // 旧版存的是文字
+};
+const showPhoto = async id => { if (photos[id]) return photos[id]; const b = await readPhoto(id).catch(() => null); return photos[id] ||= b ? URL.createObjectURL(b) : ''; };
+const imgOf = (id, alt = '', cls = '') => `<img ${photos[id] ? `src="${h(photos[id])}"` : `data-p="${h(id)}"`} alt="${alt}"${cls && ` class="${cls}"`}>`;
+new MutationObserver(() => { for (const i of document.querySelectorAll('img[data-p]')) { const id = i.dataset.p; i.removeAttribute('data-p'); showPhoto(id).then(u => { if (u) i.src = u; }); } }).observe(document.body, { childList: true, subtree: true });
+const dropPhoto = id => { if (!store.delete(id)) return; if (photos[id]) URL.revokeObjectURL(photos[id]); delete photos[id]; tx('photo', 'readwrite', s => s.delete(id)).catch(() => {}); };
+const used = () => new Set([S.ava, ...S.dishes.map(d => d.cover), ...S.shots.map(s => s.id)].filter(Boolean));
+const dropUnused = ids => { const u = used(); for (const id of ids) if (id && !u.has(id)) dropPhoto(id); };
+const loadPhotos = async () => { // 只看有哪些，先不读内容
+  const keys = await tx('photo', 'readonly', s => s.getAllKeys()), up = new Set(await kv('up') || []);
+  for (const k of keys) store.set(k, { up: up.has(k) });
+  if (ONLINE || await kv('adopted')) return;
+  for (const d of S.dishes) if (!d.cover && store.has(d.id)) d.cover = d.id; // 旧版的封面按菜的 id 存，头像叫 _ava
+  if (!S.ava && store.has('_ava')) S.ava = '_ava'; kv('adopted', 1); save();
+};
+const sweep = async () => { // 对方删掉的照片，这边过 30 天再真的删，免得出了差错找不回来
+  if (ONLINE && !base) return;
+  const u = used(), old = await kv('idle') || {}, idle = {}, now = Date.now();
+  for (const id of [...store.keys()]) if (!u.has(id)) { if (now - (old[id] || now) > 30 * 864e5) dropPhoto(id); else idle[id] = old[id] || now; }
+  kv('idle', idle);
+};
+const toBlob = d => { const [h1, b] = d.split(','); return new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: h1.slice(5).split(';')[0] }); };
+const readLines = async function* (f) { // 照片多的备份很大，一次读进来手机受不了
+  const dec = new TextDecoder(); let rest = '';
+  for (let i = 0; i < f.size; i += 4e6) { const ls = (rest + dec.decode(await f.slice(i, i + 4e6).arrayBuffer(), { stream: true })).split('\n'); rest = ls.pop(); yield* ls; }
+  yield rest;
+};
+const dataUrl = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
 const okPhoto = p => typeof p === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
 
 /* ---------- 外来数据（分享链接、备份文件）一律先清洗 ---------- */
@@ -78,10 +108,11 @@ const cleanState = r => {
   if (!r || !cats.length || !Array.isArray(r.dishes)) return null;
   const cart = {}; for (const [k, n] of Object.entries(r.cart || {})) if (okId(k) && n > 0) cart[k] = clamp(n, 1, 99) | 0;
   return {
-    ...b, name: str(r.name, 20) || b.name, slogan: str(r.slogan, 60), avoid: str(r.avoid, 200), chef: r.chef === undefined ? b.chef : str(r.chef, 20), cats, cart,
+    ...b, name: str(r.name, 20) || b.name, slogan: str(r.slogan, 60), avoid: str(r.avoid, 200), chef: r.chef === undefined ? b.chef : str(r.chef, 20), ava: okId(r.ava) ? r.ava : '', cats, cart,
     dishes: r.dishes.map(cleanDish).filter(Boolean).map(d => cats.some(c => c.id === d.cat) ? d : { ...d, cat: cats[0].id }),
     gone: arr(r.gone).filter(okId), orders: arr(r.orders).map(cleanOrder).filter(Boolean),
     fridge: arr(r.fridge).filter(f => f && okId(f.id) && f.name).map(f => ({ id: f.id, name: str(f.name), qty: str(f.qty), exp: okDate(f.exp) ? f.exp : '' })),
+    rates: arr(r.rates).filter(x => x && okId(x.id) && okId(x.dish) && okDate(x.d) && x.r >= 1).map(x => ({ id: x.id, dish: x.dish, d: x.d, r: clamp(x.r, 1, 5) | 0, t: str(x.t, 100) })),
     shots: arr(r.shots).filter(s => s && okId(s.id) && okId(s.dish) && okDate(s.d)).map(s => ({ id: s.id, dish: s.dish, d: s.d })),
     bought: Object.fromEntries(Object.entries(r.bought || {}).filter(([, v]) => okDate(v)).map(([k, v]) => [str(k), v])),
   };
@@ -93,7 +124,7 @@ const upgrade = s => { for (const d of MENU) if (!s.dishes.some(x => x.id === d.
 /* ---------- 和服务器同步（只有服务器版用到） ---------- */
 // base 是服务器上确认过的样子；S 和 base 的差别就是还没传上去的改动。断网时照常用，连上后再补传。
 let base = null, rev = null, flushT, flushing = null, sent = 0, down = false; // flushing：正在提交的请求；sent：最近一次提交后的版本号
-const LISTS = ['dishes', 'orders', 'fridge', 'shots'], VALUES = ['name', 'slogan', 'avoid', 'chef', 'cats', 'gone'];
+const LISTS = ['dishes', 'orders', 'fridge', 'shots', 'rates'], VALUES = ['name', 'slogan', 'avoid', 'chef', 'ava', 'cats', 'gone'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const diff = (a, b) => { // 从 a 变成 b 要改什么
   const p = {};
@@ -125,7 +156,7 @@ const applyPatch = (state, p) => { // 规则和 server.py 里的 apply_patch 一
 const api = async (path, opt = {}) => {
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 40000);
   try {
-    const r = await fetch('api/' + path, { cache: path.startsWith('photo/') ? 'default' : 'no-store', credentials: 'same-origin', ...opt, headers: { 'X-Kitchen': '1' }, signal: ctl.signal });
+    const r = await fetch('api/' + path, { cache: 'no-store', credentials: 'same-origin', ...opt, headers: { 'X-Kitchen': '1', 'X-Device': DEV }, signal: ctl.signal });
     if (r.status === 401) { needLogin(); throw Object.assign(new Error('login'), { status: 401 }); }
     if (!r.ok) throw Object.assign(new Error('http'), { status: r.status });
     return r.status === 204 ? null : path.startsWith('photo/') && !opt.method ? await r.blob() : await r.json();
@@ -145,10 +176,10 @@ const flush = async () => {
   }
   flushing = null; if (again) flush();
 };
-const toBlob = d => { const [h1, b] = d.split(','); return new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: h1.slice(5).split(';')[0] }); };
 const receive = async doc => {
   while (flushing) await flushing.catch(() => {}); // 等自己的改动交上去再看，不然分不清先后
   if (doc.rev < sent) { sent = 0; return; } // 这份是提交之前的，会把刚改的东西盖掉：不要，马上再问一次
+  relay = { files: doc.files || {}, want: doc.want || {} };
   if (!doc.state) { // 服务器还是空的：放入默认菜单，或者这台手机上存着的那份
     await post('init', diff({}, S)); return;
   }
@@ -157,27 +188,61 @@ const receive = async doc => {
   const { cart: _, ...b } = clean; base = structuredClone(b); rev = doc.rev;
   const dishesBefore = new Set(S.dishes.map(d => d.id)), shotsBefore = new Set(S.shots.map(s => s.id));
   S = upgrade({ ...applyPatch(structuredClone(b), structuredClone(mine)), cart });
-  for (const k of Object.keys(photos)) if (!doc.photos[k] && !photos[k].startsWith('data:')) delete photos[k];
-  for (const [k, v] of Object.entries(doc.photos)) if (okId(k) && /^\w+$/.test(v)) photos[k] = `api/photo/${k}?v=${v}`;
   keepLocal(); refresh();
   const shared = first ? null : S.dishes.find(d => d.vids.length && !dishesBefore.has(d.id)); if (shared) toast(`TA 分享了一道菜：${shared.name}`);
-  const shot = first ? null : S.shots.find(s => !shotsBefore.has(s.id) && dish(s.dish)); if (shot) toast(`TA 传了新照片：${dish(shot.dish).name}`);
+  if (!first) for (const s of S.shots) if (!shotsBefore.has(s.id)) news.add(s.id);
   if (!first) for (const o of S.orders) {
     const p = before.find(x => x.id === o.id);
     if (!p && o.status === 0) toast(`收到新订单：${dayName(o.date)}${MEALS[o.meal]}`);
     else if (p && p.status !== o.status) toast({ '-1': '有一单取消了', 1: '大厨开始做了', 2: '开饭啦，快来吃', 3: '收到评价啦' }[o.status] || '订单更新了');
   }
-  flush();
+  flush(); newer = doc.app; renew();
 };
+/* 照片在两台手机之间转手。服务器告诉我们 files（谁已经有哪张）和 want（谁还缺哪张）；每一步都能重复做，断在哪里都不要紧，下次接着来 */
+let relay = { files: {}, want: {} }, passing = false, more = false;
+const news = new Set(); // 对方刚传的照片，收到以后提示一声
+const passPhotos = async () => {
+  if (!ONLINE || !base) return; if (passing) { more = true; return; } passing = true;
+  try {
+    do {
+      more = false; const { files, want } = relay, u = [...used()], todo = u.filter(id => !store.has(id) && files[id]);
+      for (const id of u) { // 新拍的，和对方缺的，送过去
+        const p = store.get(id); if (!p || p.bad || files[id] || p.up && !want[id]) continue;
+        const b = await readPhoto(id); if (!b) { p.bad = true; continue; }
+        try { await api('photo/' + id, { method: 'PUT', body: b }); } catch (e) { if (e.status !== 400 && e.status !== 413) throw e; p.bad = true; continue; } // 服务器不认这张，别挡着后面的
+        files[id] = [DEV]; delete want[id]; if (!p.up) { p.up = true; keepUp(); }
+      }
+      await Promise.all([1, 2, 3].map(async () => { // 我缺的，拿回来，一次拿 3 张
+        for (let id; (id = todo.shift());) {
+          let b; try { b = await api('photo/' + id); } catch (e) { if (e.status === 404) { delete files[id]; continue; } throw e; }
+          if (!await keepPhoto(id, b, true)) store.set(id, { up: true, blob: b }); // 手机满了，先凑合看
+          refresh(); const s = news.delete(id) && S.shots.find(x => x.id === id); if (s && dish(s.dish)) toast(`TA 传了新照片：${dish(s.dish).name}`);
+        }
+      }));
+      const held = u.filter(id => files[id] && !files[id].includes(DEV) && store.has(id) && !store.get(id).blob), need = u.filter(id => !store.has(id) && !files[id] && !want[id]?.includes(DEV));
+      if (held.length || need.length) { await post('photos', { held, need }); for (const id of held) files[id].push(DEV); for (const id of need) (want[id] ||= []).push(DEV); }
+    } while (more);
+  } catch { /* 网络断了，下一轮再来 */ }
+  passing = false;
+};
+let newer = APP;
+const renew = () => { // 服务器升级了：手上没在忙的时候，自动换成新版网页
+  if (!newer || newer === APP || $('#sheet').open || $('#ask').open || timers.length || document.activeElement?.matches?.('input,textarea')) return;
+  try { if (sessionStorage.getItem('app') === newer) return; sessionStorage.setItem('app', newer); } catch { return; }
+  location.reload();
+};
+let late = false;
 const refresh = () => { // 对方改了东西：更新页面，但不打断正在输入的内容
-  if (query !== null && $('#q')) { const l = $('#list'), y = l.scrollTop; l.innerHTML = listHtml(); l.scrollTop = y; paintCart(); } else { const v = ['share-in', 'hunt-in'].map(i => [i, $('#' + i)?.value, document.activeElement?.id === i]); render(); for (const [i, x, f] of v) if ($('#' + i) && x) { $('#' + i).value = x; if (f) $('#' + i).focus(); } }
-  redraw();
+  redraw(); if (document.activeElement?.matches?.('#share-in,#hunt-in')) { late = true; return; } // 打字打到一半换掉输入框，拼音会断
+  if (query !== null && $('#q')) { const l = $('#list'), y = l.scrollTop; l.innerHTML = listHtml(); l.scrollTop = y; paintCart(); }
+  else { const v = ['share-in', 'hunt-in'].map(i => [i, $('#' + i)?.value]); render(); for (const [i, x] of v) if ($('#' + i) && x) $('#' + i).value = x; }
 };
+document.addEventListener('focusout', () => setTimeout(() => { if (late) { late = false; refresh(); } }));
 let looping = false;
 const listen = async () => { // 一直问服务器“有新的吗”，有就马上回来，没有最多等 25 秒
   if (looping) return; looping = true;
   for (;;) {
-    try { const doc = await api('state' + (rev === null ? '' : '?rev=' + rev)); if (doc) await receive(doc); setDown(false); }
+    try { const doc = await api('state' + (rev === null || down ? '' : '?rev=' + rev)); if (doc) await receive(doc); setDown(false); passPhotos(); }
     catch (e) { if (e.status === 401) break; setDown(true); await new Promise(ok => { const t = setTimeout(ok, 4000); wake = () => { clearTimeout(t); ok(); }; }); }
   }
   looping = false;
@@ -197,9 +262,10 @@ const inView = d => only === 0 || (only === 1 ? d.lv > 0 : d.lv === 0);
 const badge = d => d.lv ? `<em class="lv l${d.lv}">${LV[d.lv]}</em>` : d.vids?.length ? '<em class="lv l0">想学</em>' : '';
 const dish = id => S.dishes.find(d => d.id === id);
 const starOf = d => d.rn ? d.rs / d.rn : d.star;
-const coverOf = d => photos[d.cover] || photos[d.id];
-const picOf = d => coverOf(d) ? `<img src="${h(coverOf(d))}" alt="">` : dishArt(d);
-const shotsOf = id => S.shots.filter(s => s.dish === id && photos[s.id]).sort((a, b) => a.d + a.id < b.d + b.id ? 1 : -1); // 新的在前
+const coverOf = d => store.has(d.cover) ? d.cover : '';
+const picOf = d => coverOf(d) ? imgOf(d.cover) : dishArt(d);
+const shotsOf = id => S.shots.filter(s => s.dish === id && store.has(s.id)).sort((a, b) => a.d + a.id < b.d + b.id ? 1 : -1); // 新的在前
+const avaHtml = () => store.has(S.ava) ? imgOf(S.ava) : AVATAR;
 const anyDish = i => dish(i.id) || { id: i.id, name: i.name, art: '' };
 const cartItems = () => Object.entries(S.cart).map(([id, n]) => ({ d: dish(id), n })).filter(x => x.d && x.n > 0);
 const words = s => s.split(/[\s,，、;；]+/).filter(Boolean);
@@ -254,7 +320,7 @@ const barHtml = () => {
   return `<button class="basket" data-a="cart" aria-label="看看已选的菜">${ICON.cart}${n ? `<b>${n}</b>` : ''}</button><div class="sum">${n ? lovePill(it.reduce((a, x) => a + x.d.love * x.n, 0)) : '还没点菜'}</div><button class="pill" data-a="invite">邀请下单</button><button class="pill full" data-a="cart" ${n ? '' : 'disabled'}>选好了</button>`;
 };
 const kitchen = () => {
-  const top = `<div class="hero">${HERO}</div><div class="shop"><div class="ava" style="flex:none">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</div><div><h1>${h(S.name)}</h1><p>${h(S.slogan)}</p></div></div>`;
+  const top = `<div class="hero">${HERO}</div><div class="shop"><div class="ava" style="flex:none">${avaHtml()}</div><div><h1>${h(S.name)}</h1><p>${h(S.slogan)}</p></div></div>`;
   const tabs = query !== null
     ? `<div class="tabs"><label class="find">${ICON.search}<input id="q" type="search" placeholder="搜菜名或食材" value="${h(query)}" aria-label="搜菜名或食材"></label><button class="pill" data-a="unsearch">取消</button></div>`
     : `<div class="tabs"><button class="t ${sub === 'menu' ? 'on' : ''}" data-a="sub" data-id="menu">私房菜</button><button class="t ${sub === 'today' ? 'on' : ''}" data-a="sub" data-id="today">今日安排</button><i></i><button class="pill" data-a="manage">管理</button><button class="pill full" data-a="new">加菜</button><button class="round" data-a="search" aria-label="搜索">${ICON.search}</button></div>`;
@@ -319,12 +385,12 @@ const grabTip = n => S.dishes.some(d => d.name === n) ? '菜单里已经有这�
 const mePage = () => {
   const done = S.orders.filter(o => o.status >= 2), top = S.dishes.filter(d => d.sold).sort((a, b) => b.sold - a.sold).slice(0, 3);
   const row = (a, t, s) => `<button class="row" data-a="${a}"><span>${t}<small>${s}</small></span>${ICON.go}</button>`;
-  return `<div class="page"><button class="who" data-a="profile"><span class="ava">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</span><span style="flex:1"><h1>${h(S.name)}</h1><span class="sub">${h(S.slogan)}</span></span>${ICON.edit}</button>
+  return `<div class="page"><button class="who" data-a="profile"><span class="ava">${avaHtml()}</span><span style="flex:1"><h1>${h(S.name)}</h1><span class="sub">${h(S.slogan)}</span></span>${ICON.edit}</button>
 <div class="stat"><span><b>${done.length}</b>一起吃的饭</span><span><b>${S.dishes.filter(d => d.lv).length}</b>会做的菜</span><span><b>${done.reduce((a, o) => a + loveSum(o.items), 0)}</b>攒下的爱心</span></div>
 ${top.length ? `<h2>最常点的</h2>${top.map(d => `<button class="row" data-a="dish" data-id="${h(d.id)}"><span class="pic s">${picOf(d)}</span><span class="grow">${h(d.name)}<small>做过 ${d.sold} 份</small></span>${stars(starOf(d))}</button>`).join('')}` : ''}
 <h2>设置</h2>${row('profile', '忌口和不爱吃的', S.avoid ? h(S.avoid) : '填了之后，点到会提醒')}${row('manage', '管理分类', '改名、排序、设为必选')}${row('invite', '把菜单发给 TA', '对方打开链接就能点菜')}
-${inFrame ? '' : row('backup', '备份到文件', '包含菜谱、照片和订单，换手机时用')}${row('restore', '从备份恢复', ONLINE ? '会替换掉两个人现有的内容' : '会替换掉这台手机上现有的内容')}${row('tips', '放到手机桌面', '像小程序一样点开就用')}${ONLINE ? row('logout', '退出登录', '下次打开要重新输口令') : ''}${row('reset', '恢复成最初的菜单', '清空自己加的菜和订单')}
-<p class="sub" style="margin-top:16px">${ONLINE ? '内容存在你自己的服务器上，两台手机自动同步。' : '所有内容只存在这台手机的浏览器里，记得偶尔备份。'}</p></div>`;
+${inFrame ? '' : row('backup', '备份到文件', '包含菜谱、照片和订单，换手机时用')}${row('restore', '从备份恢复', ONLINE ? '会替换掉两个人现有的内容' : '会替换掉这台手机上现有的内容')}${row('tips', '放到手机桌面', '点开就用，照片也更不容易丢')}${ONLINE ? row('logout', '退出登录', '下次打开要重新输口令') : ''}${row('reset', '恢复成最初的菜单', '清空自己加的菜和订单')}
+<p class="sub" style="margin-top:16px">${ONLINE ? `菜单和订单存在你自己的服务器上，两台手机自动同步。照片只存在你们两个人的手机里，不占服务器的空间，记得偶尔备份。` : '所有内容只存在这台手机的浏览器里，记得偶尔备份。'}</p></div>`;
 };
 
 const NAV = [['kitchen', '厨房', 'hat', kitchen], ['orders', '订单', 'list', ordersPage], ['fridge', '冰箱', 'fridge', fridgePage], ['ideas', '学菜', 'find', ideasPage], ['me', '我的', 'me', mePage]];
@@ -365,7 +431,7 @@ let scale = 1;
 const SCALES = [[.5, '半份'], [1, '一份'], [1.5, '一份半'], [2, '两份']];
 const ingRow = ([n, q0]) => { const q = scaleQty(q0, scale), t = hint(n, q); return `<li><span>${h(n)}</span><span><b>${h(q)}</b>${t ? `<small>${h(t)}</small>` : ''}</span></li>`; };
 const searchWords = d => [S.chef, d.name].filter(Boolean).join(' ');
-const shotRow = id => { const ps = shotsOf(id); return `<div class="shots"><button data-a="addpic" data-id="${h(id)}"><span class="plus">${ICON.camera}</span>传照片</button>${ps.map(s => `<button data-a="pic" data-id="${h(s.id)}" aria-label="看${dayName(s.d)}做的"><img src="${h(photos[s.id])}" alt="" loading="lazy">${dayName(s.d)}</button>`).join('') || '<p class="sub">做好了拍一张，存在这里。<br>喜欢哪张，就拿哪张当封面。</p>'}</div>`; };
+const shotRow = id => { const ps = shotsOf(id), miss = S.shots.filter(s => s.dish === id).length - ps.length; return `<div class="shots"><button data-a="addpic" data-id="${h(id)}"><span class="plus">${ICON.camera}</span>传照片</button>${ps.map(s => `<button data-a="pic" data-id="${h(s.id)}" aria-label="看${dayName(s.d)}做的">${imgOf(s.id)}${dayName(s.d)}</button>`).join('') || '<p class="sub">做好了拍一张，存在这里。<br>喜欢哪张，就拿哪张当封面。</p>'}</div>${miss ? `<p class="sub" style="margin-top:8px">还有 ${miss} 张照片在对方手机里，TA 打开小厨房就会传过来。<button class="link" data-a="forget" data-id="${h(id)}">不等了</button></p>` : ''}`; };
 const logText = l => `${['淡了', '咸淡刚好', '咸了'][l.s + 1]}${l.t ? '，' + l.t : ''}`;
 const dishSheet = id => {
   const d = dish(id) || IDEAS.find(x => x.id === id); if (!d) return closeSheet();
@@ -382,35 +448,33 @@ ${log.length > 1 ? `<h3>做菜记录</h3>${[...log].reverse().slice(1, 6).map(l 
 /* ---------- 照片：换封面，存自己做的 ---------- */
 const coverSheet = id => {
   const d = dish(id), ps = shotsOf(id); if (!d) return closeSheet();
-  sheet('换封面', `<div class="big">${picOf(d)}</div>${ps.length ? `<h3>用自己做的</h3><div class="grid">${ps.map(s => `<button data-a="ascover" data-id="${h(s.id)}" class="${d.cover === s.id ? 'on' : ''}" aria-pressed="${d.cover === s.id}" aria-label="用${dayName(s.d)}做的当封面"><img src="${h(photos[s.id])}" alt=""></button>`).join('')}</div>` : ''}`,
+  sheet('换封面', `<div class="big">${picOf(d)}</div>${ps.length ? `<h3>用自己做的</h3><div class="grid">${ps.map(s => `<button data-a="ascover" data-id="${h(s.id)}" class="${d.cover === s.id ? 'on' : ''}" aria-pressed="${d.cover === s.id}" aria-label="用${dayName(s.d)}做的当封面">${imgOf(s.id)}</button>`).join('')}</div>` : ''}`,
     `${coverOf(d) ? `<button class="pill" data-a="nocover" data-id="${h(id)}">用回插画</button>` : ''}<button class="pill full" style="flex:1.6" data-a="newcover" data-id="${h(id)}">从手机选一张</button>`);
   live = { dish: id, draw: () => coverSheet(id) };
 };
 const picSheet = id => {
-  const s = photos[id] && S.shots.find(x => x.id === id), d = s && dish(s.dish); if (!d) return live?.dish ? dishSheet(live.dish) : closeSheet(); // 对方刚删掉
+  const s = store.has(id) && S.shots.find(x => x.id === id), d = s && dish(s.dish); if (!d) return live?.dish ? dishSheet(live.dish) : closeSheet(); // 对方刚删掉
   const ps = shotsOf(d.id), i = ps.indexOf(s), on = d.cover === id, turn = (k, t) => `<button class="round ${t === '上一张' ? 'back' : ''}" data-a="pic" data-id="${h(ps[k]?.id)}" aria-label="${t}" ${ps[k] ? '' : 'disabled'}>${ICON.go}</button>`;
-  sheet(h(d.name), `<img class="shotbig" src="${h(photos[id])}" alt="${dayName(s.d)}做的${h(d.name)}"><div class="turn">${turn(i - 1, '上一张')}<span>${dayName(s.d)}做的${ps.length > 1 ? `　${i + 1} / ${ps.length}` : ''}</span>${turn(i + 1, '下一张')}</div>`,
+  sheet(h(d.name), `${imgOf(id, `${dayName(s.d)}做的${h(d.name)}`, 'shotbig')}<div class="turn">${turn(i - 1, '上一张')}<span>${dayName(s.d)}做的${ps.length > 1 ? `　${i + 1} / ${ps.length}` : ''}</span>${turn(i + 1, '下一张')}</div>`,
     `<button class="pill" data-a="back" data-id="${h(d.id)}">返回</button><button class="pill" data-a="rmpic" data-id="${h(id)}">删除</button><button class="pill full" style="flex:1.6" data-a="ascover" data-id="${h(id)}" ${on ? 'disabled' : ''}>${on ? '已经是封面' : '设为封面'}</button>`);
   live = { dish: d.id, draw: () => picSheet(id) };
 };
-const coverDone = (id, msg) => { const d = dish(id); if (d) d.cover = ''; save(); render(); if ($('#sheet').open && live?.dish === id) dishSheet(id); toast(msg); };
-const WHY = ONLINE ? '可能是网络不好。照片还留着，等一下再试。' : '手机空间可能不够，腾点地方再试。';
-const putPhoto = async (id, x, what, done) => { // 没存上就问要不要再试，照片先留着，不用重新拍
-  toast(`正在存${what}…`, true);
-  if (await setPhoto(id, x)) done(); else ask(`${what}没存上`, WHY, '再试一次', () => putPhoto(id, x, what, done));
+const FULL = '手机空间可能不够，腾点地方再试。照片还留着，不用重新拍。';
+const coverTo = (id, p, msg) => { // 换成照片 p；空的就是用回插画
+  const d = dish(id), old = d?.cover; if (d) { d.cover = p; save(); passPhotos(); } dropUnused([old, p]);
+  render(); if ($('#sheet').open && live?.dish === id) dishSheet(id); toast(msg);
 };
-const setCover = (id, x, msg = '封面换好了') => putPhoto(id, x, '封面', () => coverDone(id, msg));
-// 先传照片再记到清单里：传到一半断网，也不会留下打不开的空位。还没有封面照片的话，顺便当封面
-const addShots = async (id, list, note = '') => {
+const setCover = async (id, data, msg = '封面换好了') => { const p = await newPhoto(data); p ? coverTo(id, p, msg) : ask('照片没存上', FULL, '再试一次', () => setCover(id, data, msg)); };
+const setAva = async data => { const p = await newPhoto(data), old = S.ava; if (!p) return ask('照片没存上', FULL, '再试一次', () => setAva(data)); S.ava = p; save(); passPhotos(); dropUnused([old]); render(); };
+const addShots = async (id, list, note = '') => { // 还没有封面照片的话，顺便当封面
   const rest = [...list]; let n = 0, cover = false;
   while (rest.length) {
-    toast(list.length > 1 ? `正在存第 ${n + 1} 张，共 ${list.length} 张…` : '正在存照片…', true);
-    const p = uid(); if (!await setPhoto(p, rest[0])) break;
-    const d = dish(id); if (!d) { setPhoto(p, null); return hush(); } // 正在传，菜被删了
-    if (!coverOf(d)) { d.cover = p; cover = true; }
-    S.shots.push({ id: p, dish: id, d: day() }); rest.shift(); n++; save(); render(); redraw();
+    const p = await newPhoto(rest[0]), d = dish(id); if (!p) break; if (!d) return dropPhoto(p); // 菜刚被对方删了
+    if (!d.cover) { d.cover = p; cover = true; }
+    S.shots.push({ id: p, dish: id, d: day() }); rest.shift(); n++;
   }
-  if (rest.length) ask(rest.length > 1 ? `还有 ${rest.length} 张没存上` : '照片没存上', WHY, '再试一次', () => addShots(id, rest, note));
+  if (n) { save(); render(); redraw(); passPhotos(); }
+  if (rest.length) ask(rest.length > 1 ? `还有 ${rest.length} 张没存上` : '照片没存上', FULL, '再试一次', () => addShots(id, rest, note));
   else toast((cover ? '存好了，也换成封面了' : `存好了 ${n} 张照片`) + (note && `。${note}`));
 };
 const shrink = f => new Promise((ok, no) => { // 压到 1080 像素以内：手机上放大看还清楚，几百张也放得下
@@ -534,7 +598,7 @@ const foodSheet = id => {
   const f = S.fridge.find(x => x.id === id) || { name: '', qty: '', exp: '' };
   sheet(id ? '修改食材' : '放入食材', `<label class="f">食材<input id="g-name" maxlength="20" value="${h(f.name)}" placeholder="比如：鸡蛋"></label><div class="pair"><label class="f">数量<input id="g-qty" maxlength="20" value="${h(f.qty)}" placeholder="10个"></label><label class="f">到期日<input id="g-exp" type="date" value="${h(f.exp)}"></label></div>`, `<button class="pill full" data-a="food!" data-id="${h(id || '')}">保存</button>`);
 };
-const profileSheet = () => { draft = { d: { id: '_ava' }, photo: undefined }; sheet('厨房资料', `<button class="photo" data-a="shoot"><span class="big" id="shot" style="width:130px;aspect-ratio:1;margin:auto">${photos._ava ? `<img src="${h(photos._ava)}" alt="">` : AVATAR}</span><span class="cam" style="right:calc(50% - 60px)">${ICON.camera}换头像</span></button><label class="f">厨房名字<input id="p-name" maxlength="16" value="${h(S.name)}"></label><label class="f">介绍<input id="p-slogan" maxlength="50" value="${h(S.slogan)}"></label><label class="f">忌口和不爱吃的<input id="p-avoid" maxlength="100" value="${h(S.avoid)}" placeholder="香菜、花生"></label><label class="f">常看的抖音博主<input id="p-chef" maxlength="20" value="${h(S.chef)}" placeholder="搜菜时会带上名字"></label><p class="sub" style="margin-top:6px">忌口有好几样的话，用顿号隔开。</p>`, '<button class="pill full" data-a="profile!">保存</button>'); };
+const profileSheet = () => { draft = { d: { id: '_ava' }, photo: undefined }; sheet('厨房资料', `<button class="photo" data-a="shoot"><span class="big" id="shot" style="width:130px;aspect-ratio:1;margin:auto">${avaHtml()}</span><span class="cam" style="right:calc(50% - 60px)">${ICON.camera}换头像</span></button><label class="f">厨房名字<input id="p-name" maxlength="16" value="${h(S.name)}"></label><label class="f">介绍<input id="p-slogan" maxlength="50" value="${h(S.slogan)}"></label><label class="f">忌口和不爱吃的<input id="p-avoid" maxlength="100" value="${h(S.avoid)}" placeholder="香菜、花生"></label><label class="f">常看的抖音博主<input id="p-chef" maxlength="20" value="${h(S.chef)}" placeholder="搜菜时会带上名字"></label><p class="sub" style="margin-top:6px">忌口有好几样的话，用顿号隔开。</p>`, '<button class="pill full" data-a="profile!">保存</button>'); };
 
 let shareText = '';
 const shareSheet = (title, text, tip) => {
@@ -692,10 +756,11 @@ const A = {
   new: () => editSheet(''), edit: b => editSheet(b.dataset.id), shoot: () => { const form = draft; pickPhoto(([x]) => { if (draft !== form) return; form.photo = x; if ($('#shot')) $('#shot').innerHTML = `<img src="${h(x)}" alt="">`; }); },
   cover: b => { const d = dish(b.dataset.id); if (coverOf(d) || shotsOf(d.id).length) coverSheet(d.id); else A.newcover(b); },
   newcover: b => { const id = b.dataset.id; pickPhoto(([x]) => setCover(id, x)); }, write: b => { editSheet(b.dataset.id); const y = $('#sheet .body'); y.scrollTop = ($('#sheet .tip') || $('#f-ing').parentElement).offsetTop - y.offsetTop - 6; },
-  nocover: async b => { const id = b.dataset.id; if (await setPhoto(id, null)) coverDone(id, '换回插画了'); else toast('没换成，等一下再试'); },
-  ascover: b => { const s = S.shots.find(x => x.id === b.dataset.id), d = s && dish(s.dish); if (!d) return; d.cover = s.id; save(); render(); dishSheet(d.id); toast('封面换好了'); },
+  nocover: b => coverTo(b.dataset.id, '', '换回插画了'),
+  ascover: b => { const s = S.shots.find(x => x.id === b.dataset.id); if (s) coverTo(s.dish, s.id, '封面换好了'); },
   addpic: b => { const id = b.dataset.id; pickPhoto((l, note) => addShots(id, l, note), true); }, pic: b => picSheet(b.dataset.id), back: b => dishSheet(b.dataset.id),
-  rmpic: b => ask('删除这张照片？', '删掉就找不回来了。', '删除', () => { const id = b.dataset.id, s = S.shots.find(x => x.id === id), d = s && dish(s.dish); S.shots = S.shots.filter(x => x.id !== id); if (d?.cover === id) d.cover = ''; save(); setPhoto(id, null); render(); d ? dishSheet(d.id) : closeSheet(); toast('删掉了'); }),
+  forget: b => ask('不等这些照片了？', '会从相册里去掉。对方手机里要是有，也会一起去掉。', '去掉', () => { S.shots = S.shots.filter(s => s.dish !== b.dataset.id || store.has(s.id)); save(); dishSheet(b.dataset.id); }),
+  rmpic: b => ask('删除这张照片？', '删掉就找不回来了。', '删除', () => { const id = b.dataset.id, s = S.shots.find(x => x.id === id), d = s && dish(s.dish); S.shots = S.shots.filter(x => x.id !== id); if (d?.cover === id) d.cover = ''; dropUnused([id]); save(); render(); d ? dishSheet(d.id) : closeSheet(); toast('删掉了'); }),
   'save!': b => {
     const name = $('#f-name').value.trim(); if (!name) { $('#f-name').focus(); return toast('先写个菜名'); }
     const id = b.dataset.id || uid(), ingText = $('#f-ing').value;
@@ -704,7 +769,7 @@ const A = {
     const old = dish(id); if (old) Object.assign(old, n); else S.dishes.push({ ...blank(), ...n });
     save(); render(); closeSheet(); toast('保存好了'); if (draft.photo) setCover(id, draft.photo, '保存好了'); if (!old && $('#list')) { const s = $(`section[data-cat="${n.cat}"]`); if (s) $('#list').scrollTop = s.offsetTop; }
   },
-  del: b => ask('删除这道菜？', '菜谱和照片都会删掉。', '删除', () => { const id = b.dataset.id; S.dishes = S.dishes.filter(d => d.id !== id); if (!S.gone.includes(id)) S.gone.push(id); delete S.cart[id]; for (const p of [id, ...S.shots.filter(s => s.dish === id).map(s => s.id)]) setPhoto(p, null); S.shots = S.shots.filter(s => s.dish !== id); save(); render(); closeSheet(); }),
+  del: b => ask('删除这道菜？', '菜谱和照片都会删掉。', '删除', () => { const id = b.dataset.id, ps = [dish(id)?.cover, ...S.shots.filter(s => s.dish === id).map(s => s.id)]; for (const k of ['shots', 'rates']) S[k] = S[k].filter(x => x.dish !== id); S.dishes = S.dishes.filter(d => d.id !== id); if (!S.gone.includes(id)) S.gone.push(id); delete S.cart[id]; dropUnused(ps); save(); render(); closeSheet(); }),
   take: b => { const d = IDEAS.find(x => x.id === b.dataset.id); if (dish(d.id)) return toast('已经在菜单里了'); const n = { ...structuredClone(d), ...blank() }; if (!S.cats.some(c => c.id === n.cat)) n.cat = S.cats[0].id; S.dishes.push(n); S.gone = S.gone.filter(g => g !== d.id); save(); render(); closeSheet(); toast(`${d.name}加进菜单了`); },
   manage: manageSheet, must: b => { const c = S.cats.find(c => c.id === b.dataset.id); c.must = !c.must; save(); render(); manageSheet(); },
   mv: b => { const i = S.cats.findIndex(c => c.id === b.dataset.id), j = i + +b.dataset.n; [S.cats[i], S.cats[j]] = [S.cats[j], S.cats[i]]; const y = $('#sheet .body').scrollTop; save(); render(); manageSheet(); $('#sheet .body').scrollTop = y; },
@@ -716,7 +781,7 @@ const A = {
   copybuy: async () => toast(await copy(`买菜清单\n${shopping().filter(x => !inFridge(x.n)).map(x => `${x.n} ${x.q.join(' + ')}`).join('\n')}`) ? '清单复制好了' : '复制不了，请截图保存'),
   itag: b => { ideaTag = b.dataset.id; render(); }, lucky: spin, luckmode: b => { luckMode = +b.dataset.id; spin(); },
   'lucky!': () => { for (const d of luck) S.cart[d.id] = (S.cart[d.id] || 0) + 1; save(); closeSheet(); paintCart(); toast('已经放进购物车'); },
-  profile: profileSheet, 'profile!': async () => { S.name = $('#p-name').value.trim() || S.name; S.slogan = $('#p-slogan').value.trim(); S.avoid = $('#p-avoid').value.trim(); S.chef = $('#p-chef').value.trim(); save(); render(); closeSheet(); toast('保存好了'); if (draft.photo) putPhoto('_ava', draft.photo, '头像', () => { render(); toast('保存好了'); }); },
+  profile: profileSheet, 'profile!': async () => { S.name = $('#p-name').value.trim() || S.name; S.slogan = $('#p-slogan').value.trim(); S.avoid = $('#p-avoid').value.trim(); S.chef = $('#p-chef').value.trim(); save(); render(); closeSheet(); toast('保存好了'); if (draft.photo) setAva(draft.photo); },
   invite, share: () => navigator.share({ text: shareText }).catch(() => { /* 自己关掉分享面板不算出错 */ }),
   copy: async () => toast(await copy(shareText) ? '复制好了，去微信粘贴' : '复制不了，请长按上面的文字复制'),
   logout: () => ask('退出登录？', '服务器上的内容不会丢。', '退出', async () => {
@@ -724,19 +789,17 @@ const A = {
     await tx('kv', 'readwrite', s => s.delete('server')).catch(() => {}); location.reload();
   }),
   backup: async () => {
-    if (ONLINE) toast('正在打包照片…');
-    const pics = {}, todo = Object.entries(photos); // 一次只下 4 张，照片多的时候，排在后面的才不会等到超时
-    try { await Promise.all([1, 2, 3, 4].map(async () => { for (let x; (x = todo.shift());) pics[x[0]] = x[1].startsWith('data:') ? x[1] : await dataUrl(await api(x[1].slice(4))); })); } catch { return toast('照片没下载全，稍后再备份'); }
-    const name = `小厨房备份-${day()}.json`, file = new File([JSON.stringify({ kitchen: 1, state: S, photos: pics })], name, { type: 'application/json' });
+    const u = [...used()], parts = [`{"kitchen":1,"state":${JSON.stringify(S)},"photos":{`]; let n = 0; toast('正在打包…', true);
+    for (const id of u) { const b = await readPhoto(id).catch(() => null); if (b) parts.push(new Blob([`${n++ ? ',' : ''}\n"${id}":"${await dataUrl(b)}"`])); } // 一张照片一行，恢复时可以一行一行读
+    const miss = u.length - n, name = `小厨房备份-${day()}.json`, file = new File([...parts, '\n}}'], name, { type: 'application/json' }); hush();
     if (navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
-    toast(/MicroMessenger/i.test(navigator.userAgent) ? '微信里存不了文件，请用手机浏览器打开再备份' : '备份文件已下载');
+    toast(/MicroMessenger/i.test(navigator.userAgent) ? '微信里存不了文件，请用手机浏览器打开再备份' : miss ? `备份好了。有 ${miss} 张照片还在对方手机里，没备份进去` : '备份文件已下载');
   },
   restore: () => $('#restore').click(),
-  tips: () => sheet('放到手机桌面', `<h3>苹果手机</h3><p>用 Safari 打开这个网页，点底部的分享按钮，选“添加到主屏幕”。</p><h3>安卓手机</h3><p>用 Chrome 或手机自带浏览器打开，点菜单，选“添加到桌面”或“安装应用”。</p><h3>在微信里打开的话</h3><p>点右上角三个点，选“在浏览器打开”，再按上面的步骤来。</p>${ONLINE ? '' : '<p class="sub" style="margin-top:14px">微信和浏览器各存各的数据，固定用其中一个，菜单和订单才不会对不上。</p>'}`),
-  reset: () => ask('全部恢复成最初？', '自己加的菜、照片、订单和冰箱都会清空，找不回来。', '清空', async () => { for (const k of Object.keys(photos)) if (!await setPhoto(k, null)) return toast('没清空成，等一下再试'); S = fresh(); save(); tab = 'kitchen'; sub = 'menu'; listTop = 0; render(); }),
+  tips: () => sheet('放到手机桌面', `<h3>苹果手机</h3><p>用 Safari 打开这个网页，点底部的分享按钮，选“添加到主屏幕”。</p><h3>安卓手机</h3><p>用 Chrome 或手机自带浏览器打开，点菜单，选“添加到桌面”或“安装应用”。</p><h3>在微信里打开的话</h3><p>点右上角三个点，选“在浏览器打开”，再按上面的步骤来。</p><div class="tip">照片存在手机里。苹果手机的浏览器，一个网页一周没打开，就可能把它存的东西清掉；放到桌面再用就不会。</div>${ONLINE ? '' : '<p class="sub" style="margin-top:14px">微信和浏览器各存各的数据，固定用其中一个，菜单和订单才不会对不上。</p>'}`),
+  reset: () => ask('全部恢复成最初？', '自己加的菜、照片、订单和冰箱都会清空，找不回来。', '清空', () => { S = fresh(); dropUnused([...store.keys()]); save(); tab = 'kitchen'; sub = 'menu'; listTop = 0; render(); }),
 };
-const dataUrl = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
 const keepNote = fn => { note = $('#note')?.value ?? note; const y = $('#sheet .body')?.scrollTop || 0; fn(); $('#sheet .body').scrollTop = y; };
 document.addEventListener('click', e => {
   if (e.target === $('#sheet') || e.target === $('#ask')) return e.target.close(); // 点空白处关闭
@@ -761,13 +824,20 @@ $('#photo').addEventListener('change', async e => {
 });
 $('#restore').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  let x, s; try { x = JSON.parse(await f.text()); s = x.kitchen ? cleanState(x.state) : null; } catch { s = null; }
+  const lines = readLines(f); let x, s;
+  try { try { x = JSON.parse((await lines.next()).value + '}}'); } catch { x = JSON.parse(await f.text()); } s = x.kitchen ? cleanState(x.state) : null; } catch { s = null; } // 旧备份是一整行
   if (!s) return toast('这不是小厨房的备份文件');
   ask('用备份替换现在的内容？', `备份里有 ${s.dishes.length} 道菜、${s.orders.length} 个订单。`, '替换', async () => {
     let lost = 0; toast('正在恢复，照片多的话要等一会儿…', true);
-    for (const k of Object.keys(photos)) if (!await setPhoto(k, null)) return toast('没恢复成，等一下再试');
-    for (const [k, p] of Object.entries(x.photos || {})) if (okId(k) && okPhoto(p) && !await setPhoto(k, p)) lost++;
-    S = upgrade(s); save(); listTop = 0; render(); toast(lost ? `恢复好了，但有 ${lost} 张照片没存上` : '恢复好了');
+    const put = async (k, p) => {
+      if (!okId(k) || !okPhoto(p)) return;
+      const ds = s.dishes.filter(d => d.id === k), id = k === '_ava' || ds.length ? uid() : k; // 旧备份里，封面按菜的 id 存，头像叫 _ava
+      if (!store.has(id) && !await keepPhoto(id, toBlob(p), false)) { lost++; return; }
+      if (k === '_ava' && (!s.ava || s.ava === k)) s.ava = id; for (const d of ds) if (!d.cover || d.cover === k) d.cover = id;
+    };
+    for (const [k, p] of Object.entries(x.photos || {})) await put(k, p);
+    for await (const l of lines) { const m = l.match(/^"([\w-]+)":"([^"]+)",?$/); if (m) await put(m[1], m[2]); }
+    S = upgrade(s); save(); passPhotos(); listTop = 0; render(); toast(lost ? `恢复好了，但有 ${lost} 张照片没存上` : '恢复好了');
   });
 });
 window.addEventListener('hashchange', readHash);
@@ -779,7 +849,8 @@ if (ONLINE) {
     catch (x) { msg.textContent = x.status === 403 ? '口令不对，再试一次' : x.status === 429 ? '输错太多次，过 10 分钟再试' : '连不上服务器，稍后再试'; }
     b.disabled = false;
   });
-  const nudge = () => { if (!document.hidden) { wake(); flush(); } };
+  const nudge = () => { if (!document.hidden) { wake(); flush(); renew(); } };
+  $('#sheet').addEventListener('close', renew);
   document.addEventListener('visibilitychange', nudge); window.addEventListener('online', nudge);
 }
 
@@ -788,13 +859,14 @@ if (ONLINE) {
   render();
   db = await openDb();
   if (ONLINE) {
+    DEV = await kv('device') || uid() + Math.random().toString(36).slice(2, 10); kv('device', DEV); // 这台手机的编号，用来知道照片谁有谁没有
     try { // 两份都清洗一遍再比，升级后新加的字段和新菜才不会被当成这台手机的改动，盖掉对方刚改的
       const c = await tx('kv', 'readonly', s => s.get('server')), s = cleanState(c?.S), b = cleanState(c?.base); if (s && b) { delete b.cart; S = s; base = b; }
     } catch { /* 第一次打开 */ }
   } else try {
     const old = cleanState(await tx('kv', 'readonly', s => s.get('state'))); if (old) S = upgrade(old);
-    const keys = await tx('photo', 'readonly', s => s.getAllKeys()), vals = await tx('photo', 'readonly', s => s.getAll()); keys.forEach((k, i) => { photos[k] = vals[i]; });
   } catch { /* 第一次打开，或浏览器不让存 */ }
+  await loadPhotos().catch(() => { /* 这个浏览器不让存照片 */ }); setTimeout(sweep, 6e4);
   const hr = new Date().getHours(); pick.meal = hr < 9 ? 0 : hr < 13 ? 1 : hr < 20 ? 2 : 3;
   render(); if (ONLINE) listen(); if (!/^#x=/.test(location.hash)) reopenForm(); readHash();
   navigator.storage?.persist?.().catch(() => {});

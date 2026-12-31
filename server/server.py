@@ -35,10 +35,11 @@ HOST = os.environ.get('HOST') or '0.0.0.0'
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
          '.png': 'image/png', '.webmanifest': 'application/manifest+json'}
 ID = re.compile(r'^[\w-]{1,40}$', re.ASCII)
-LISTS = ('dishes', 'orders', 'fridge', 'shots')     # 按 id 合并的列表；shots 是自己做的菜的照片清单
-VALUES = {'name': str, 'slogan': str, 'avoid': str, 'chef': str, 'cats': list, 'gone': list}  # 整个替换的值
+LISTS = ('dishes', 'orders', 'fridge', 'shots', 'rates')  # 按 id 合并的列表；shots 是自己做的菜的照片清单，rates 是评分
+VALUES = {'name': str, 'slogan': str, 'avoid': str, 'chef': str, 'ava': str, 'cats': list, 'gone': list}  # 整个替换的值
 BAD_KEYS = ('__proto__', 'constructor', 'prototype')
 MAX_JSON, MAX_PHOTO, KEEP_BACKUPS = 4 << 20, 4 << 20, 14
+DAY, KEEP_PHOTO_DAYS = 86400, 30
 
 
 class Bad(Exception):
@@ -115,17 +116,61 @@ def apply_patch(state, patch):
     return new
 
 
+def used_photos(state):
+    """菜单里还在用的照片：头像、菜的封面、自己做的菜。"""
+    s = state or {}
+    ids = [s.get('ava')] + [d.get('cover') for d in s.get('dishes', [])] + [x.get('id') for x in s.get('shots', [])]
+    return {i for i in ids if isinstance(i, str) and i}
+
+
 class Store:
+    """菜单存在这里；照片不存，只帮两台手机转手。
+
+    files  正在等对方来取的照片：{id: {at 什么时候放进来的, held 哪些手机已经有了, ask 哪些手机在等}}
+    want   有手机缺、但这里已经没有的照片：{id: [哪些手机在等]}。有这张照片的手机看到后会再传一次
+    """
     def __init__(self):
         self.cond = threading.Condition()
-        self.doc = {'rev': 0, 'state': None, 'photos': {}}
+        self.doc = {'rev': 0, 'state': None, 'files': {}, 'want': {}}
         if os.path.exists(STATE):
             with open(STATE, encoding='utf-8') as f:
                 self.doc = json.load(f)  # 文件坏了就直接报错停下，绝不拿空数据覆盖
+        with self.cond:
+            if 'files' not in self.doc:
+                self._adopt()
+            elif self.doc['files']:
+                self._commit()  # 顺便清掉放太久的
+            for name in os.listdir(PHOTOS):  # 写到一半断电留下的
+                path = os.path.join(PHOTOS, name)
+                if name not in self.doc['files'] and time.time() - os.path.getmtime(path) > DAY:
+                    remove(path)
+
+    def _adopt(self):
+        """旧版把照片一直放在服务器上。现在先当成“等手机来取”，两台手机都拿到了再删。"""
+        old = self.doc.pop('photos', {})
+        files = {i: {'at': int(time.time()), 'held': [], 'ask': []} for i in old if os.path.exists(os.path.join(PHOTOS, i))}
+        state = self.doc['state']
+        if state:  # 旧版的封面是按菜的 id 存的，头像固定叫 _ava
+            state = dict(state, ava='_ava' if '_ava' in old else '',
+                         dishes=[dict(d, cover=d.get('cover') or (d['id'] if d['id'] in old else '')) for d in state['dishes']])
+        self._commit(state=state, files=files, want={})
+
+    def _tidy(self, doc):
+        """照片只是路过：两台手机都有了就删；一直没人来取的，最多放一个月；菜单里用不到的，只放一天。"""
+        now, used, keep = time.time(), used_photos(doc['state']), {}
+        for i, f in doc['files'].items():
+            age, waiting = now - f['at'], [d for d in f['ask'] if d not in f['held']]
+            done = len(f['held']) >= 2 and not waiting
+            if not done and (i in used or age < DAY) and (age < KEEP_PHOTO_DAYS * DAY or not f['held']):
+                keep[i] = f
+        drop = [i for i in doc['files'] if i not in keep]
+        doc['files'], doc['want'] = keep, {i: w for i, w in doc['want'].items() if i in used and i not in keep}
+        return drop
 
     def _commit(self, **changes):  # 调用时必须已经拿着锁
         doc = dict(self.doc, **changes)
         doc['rev'] = max(self.doc['rev'] + 1, int(time.time() * 1000))
+        drop = self._tidy(doc)
         daily = os.path.join(BACKUPS, time.strftime('kitchen-%Y%m%d.json'))
         if os.path.exists(STATE) and not os.path.exists(daily):
             shutil.copyfile(STATE, daily)
@@ -133,6 +178,8 @@ class Store:
                 os.remove(os.path.join(BACKUPS, old))
         write_file(STATE, json.dumps(doc, separators=(',', ':')).encode())
         self.doc = doc
+        for i in drop:
+            remove(os.path.join(PHOTOS, i))
         self.cond.notify_all()
         return doc['rev']
 
@@ -156,22 +203,61 @@ class Store:
         """有新内容就马上返回，没有就最多等这么久。"""
         with self.cond:
             self.cond.wait_for(lambda: self.doc['rev'] != rev, seconds)
-            return self.doc
+            d = self.doc
+        return {'rev': d['rev'], 'state': d['state'], 'app': VERSION, 'want': d['want'], 'files': {i: f['held'] for i, f in d['files'].items()},
+                'photos': {}}  # photos 是给还没刷新的旧网页看的
 
-    def photo(self, i, data):
-        path = os.path.join(PHOTOS, i)
+    def put_photo(self, i, data, dev):
+        """一台手机把照片放过来，等对方取。"""
         with self.cond:
-            photos = dict(self.doc['photos'])
-            if data is None:
-                if photos.pop(i, None) is None:
-                    return self.doc['rev'], None
-                rev = self._commit(photos=photos)
-                if os.path.exists(path):
-                    os.remove(path)
-                return rev, None
-            write_file(path, data)
-            photos[i] = hashlib.sha256(data).hexdigest()[:12]
-            return self._commit(photos=photos), photos[i]
+            f = self.doc['files'].get(i)
+            if f:  # 两台手机同时应了：照片一样，不用再存
+                f = dict(f, held=f['held'] + [dev] * (dev not in f['held']))
+            else:
+                write_file(os.path.join(PHOTOS, i), data)
+                f = {'at': int(time.time()), 'held': [dev], 'ask': self.doc['want'].get(i, [])}
+            return self._commit(files=dict(self.doc['files'], **{i: f}))
+
+    def get_photo(self, i):
+        try:
+            with open(os.path.join(PHOTOS, i), 'rb') as f:
+                return f.read()
+        except FileNotFoundError:
+            with self.cond:  # 清单里有、文件却没了：改正清单，缺照片的手机才会去问对方要
+                if i in self.doc['files'] and not os.path.exists(os.path.join(PHOTOS, i)):
+                    self._commit(files={k: v for k, v in self.doc['files'].items() if k != i})
+            return None
+
+    def tell(self, dev, held, need):
+        """手机来报告：哪些照片已经收到了，哪些还缺。"""
+        with self.cond:
+            files, want = dict(self.doc['files']), dict(self.doc['want'])
+            for i in held:
+                if i in files and dev not in files[i]['held']:
+                    files[i] = dict(files[i], held=files[i]['held'] + [dev])
+            for i in need:
+                if i not in files and dev not in want.get(i, []):
+                    want[i] = want.get(i, []) + [dev]
+            if files == self.doc['files'] and want == self.doc['want']:
+                return self.doc['rev']
+            return self._commit(files=files, want=want)
+
+
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def web_version():
+    """网页文件的指纹。升级以后它会变，开着的手机看到就自己刷新。"""
+    d = hashlib.sha256()
+    for name in sorted(os.listdir(WEB)):
+        if os.path.splitext(name)[1] in TYPES:
+            with open(os.path.join(WEB, name), 'rb') as f:
+                d.update(name.encode() + f.read())
+    return d.hexdigest()[:12]
 
 
 def image_type(b):
@@ -291,7 +377,7 @@ class Handler(BaseHTTPRequestHandler):
         with open(os.path.join(WEB, name), 'rb') as f:
             data = f.read()
         if name == 'index.html':
-            data = data.replace(b'<head>', b'<head>\n<meta name="kitchen-server" content="1">', 1)
+            data = data.replace(b'<head>', b'<head>\n<meta name="kitchen-server" content="%s">' % VERSION.encode(), 1)
         self.send(200, data, ctype, [('Cache-Control', 'no-cache')])
 
     def api(self, path, query):
@@ -328,20 +414,27 @@ class Handler(BaseHTTPRequestHandler):
             i = path[6:]
             check_id(i)
             if m == 'GET':
-                try:
-                    with open(os.path.join(PHOTOS, i), 'rb') as f:
-                        data = f.read()
-                except FileNotFoundError:
+                data = STORE.get_photo(i)
+                if data is None:
                     return self.send(404)
-                return self.send(200, data, image_type(data) or 'application/octet-stream', [('Cache-Control', 'private, max-age=31536000, immutable')])
-            if m == 'DELETE':
-                return self.send(200, {'rev': STORE.photo(i, None)[0]})
+                return self.send(200, data, image_type(data) or 'application/octet-stream')
             if m == 'PUT':
+                dev = self.headers.get('X-Device')
+                check_id(dev)
                 data = self.body(MAX_PHOTO)
                 if not image_type(data):
                     raise Bad('image')
-                rev, ver = STORE.photo(i, data)
-                return self.send(200, {'rev': rev, 'ver': ver})
+                return self.send(200, {'rev': STORE.put_photo(i, data, dev)})
+        if path == 'photos' and m == 'POST':
+            dev, told = self.headers.get('X-Device'), self.json()
+            check_id(dev)
+            lists = [told.get(k, []) for k in ('held', 'need')] if isinstance(told, dict) else [None]
+            for ids in lists:
+                if not isinstance(ids, list):
+                    raise Bad('photos')
+                for i in ids:
+                    check_id(i)
+            return self.send(200, {'rev': STORE.tell(dev, *lists)})
         self.close_connection = True
         self.send(404, {'error': 'path'})
 
@@ -365,7 +458,7 @@ if __name__ == '__main__':
         sys.exit('口令是空的，请在 %s 里写一个' % os.path.join(DATA, 'password.txt'))
     # 换口令后，以前登录过的手机都要重新输入
     TOKEN = hmac.new(private('secret.txt', lambda: secrets.token_hex(32)).encode(), PASSWORD.encode(), hashlib.sha256).hexdigest()
-    STORE, GUARD = Store(), Guard()
+    VERSION, STORE, GUARD = web_version(), Store(), Guard()
     srv = Server((HOST, PORT), Handler)
     print('小厨房已启动，端口 %d，数据在 %s' % (PORT, DATA), flush=True)
     try:

@@ -131,6 +131,7 @@ label.f{display:block;margin-top:14px;font-size:15px;font-weight:600}
 .shots button{flex:none;width:78px;font-size:13px;line-height:20px;color:var(--soft)}.shots img,.plus{display:block;width:78px;height:78px;border-radius:16px;object-fit:cover;background:var(--pale);margin-bottom:3px}.plus{display:grid;place-items:center;color:var(--deep)}.shots p{align-self:center;padding-bottom:20px}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.grid button{aspect-ratio:1;border-radius:16px;overflow:hidden}.grid img{width:100%;height:100%;object-fit:cover;display:block}.grid .on{outline:4px solid var(--mint);outline-offset:-4px}.grid .on img{border-radius:16px}
 .shotbig{display:block;width:100%;max-height:56vh;object-fit:contain;border-radius:20px;background:var(--side)}.turn{display:flex;align-items:center;justify-content:space-between;color:var(--soft);margin-top:4px}.back svg{transform:scaleX(-1)}
+.shotbig:not([src]){aspect-ratio:1}.link{color:var(--deep);font-weight:600;padding:12px 8px;margin:-12px 0}
 .snap .pic{display:grid;place-items:center;color:var(--deep)}.snap .pic .i{width:28px;height:28px}
 .rate{display:flex}.rate button{width:44px;height:44px;color:#dfe5e1}.rate .on{color:#ffbe1a}.rate svg{width:32px;height:32px;margin:auto;display:block;fill:currentColor}
 .catrow{display:flex;align-items:center;border-bottom:1px solid var(--line);padding:5px 0}.catrow input{flex:1;border:0;min-height:44px;font-size:16px;background:none;width:40px}.catrow button{width:40px;height:44px;display:grid;place-items:center;color:var(--soft);flex:none}
