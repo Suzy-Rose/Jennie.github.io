@@ -1,7 +1,7 @@
 // 在手机上认图片里的字：图片不上传，也不用联网的识别服务。
 // 模型是 PaddleOCR 的 PP-OCRv4 手机版（权重压成了 8 位），用 onnxruntime-web 来跑。第一次用要下载 6 兆多，之后存在手机里。
 importScripts('ort.js', 'read.js');
-const KEEP = 'ocr-1', FILES = { wasm: 'ort.wasm.gz', det: 'det.onnx.gz', rec: 'rec.onnx.gz' }, SIZE = { wasm: 2880368, det: 1126552, rec: 2475842 }, ALL = Object.values(SIZE).reduce((a, b) => a + b);
+const KEEP = 'ocr-1', FILES = { wasm: 'ort.wasm.gz', det: 'det.onnx.gz', rec: 'rec.onnx.gz' }, SIZE = { wasm: 2880377, det: 1126558, rec: 2475848 }, ALL = Object.values(SIZE).reduce((a, b) => a + b);
 
 const idb = (mode, fn) => new Promise(ok => { // 存不了也没关系，下次再下载
   try {

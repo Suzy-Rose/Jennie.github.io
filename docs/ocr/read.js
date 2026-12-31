@@ -62,7 +62,7 @@ const Read = (() => {
   };
   const over = (p, q) => Math.max(0, Math.min(p.cx + p.w / 2, q.cx + q.w / 2) - Math.max(p.cx - p.w / 2, q.cx - q.w / 2)) * Math.max(0, Math.min(p.cy + p.h / 2, q.cy + q.h / 2) - Math.max(p.cy - p.h / 2, q.cy - q.h / 2));
 
-  // 认一行字
+  // 把一行切成几格
   // 又高又窄的框：可能是竖排的字，也可能是上下几行各有一个字（盐、糖、油排成一列）。按有没有墨迹切成一个一个字
   const cells = (img, b) => {
     const x0 = Math.max(0, Math.round(b.cx - b.w / 2)), x1 = Math.min(img.w, Math.round(b.cx + b.w / 2)), y0 = Math.max(0, Math.round(b.cy - b.h / 2)), y1 = Math.min(img.h, Math.round(b.cy + b.h / 2)), lum = (x, y) => { const o = (y * img.w + x) * 4; return img.data[o] * .3 + img.data[o + 1] * .59 + img.data[o + 2] * .11; };
