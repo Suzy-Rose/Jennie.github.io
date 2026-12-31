@@ -35,7 +35,7 @@ HOST = os.environ.get('HOST') or '0.0.0.0'
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
          '.png': 'image/png', '.webmanifest': 'application/manifest+json'}
 ID = re.compile(r'^[\w-]{1,40}$', re.ASCII)
-LISTS = ('dishes', 'orders', 'fridge')              # 按 id 合并的列表
+LISTS = ('dishes', 'orders', 'fridge', 'shots')     # 按 id 合并的列表；shots 是自己做的菜的照片清单
 VALUES = {'name': str, 'slogan': str, 'avoid': str, 'chef': str, 'cats': list, 'gone': list}  # 整个替换的值
 BAD_KEYS = ('__proto__', 'constructor', 'prototype')
 MAX_JSON, MAX_PHOTO, KEEP_BACKUPS = 4 << 20, 4 << 20, 14
