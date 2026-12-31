@@ -388,8 +388,9 @@ const ideasPage = () => {
   const all = left.filter(d => ideaTag === '全部' || tagOf(d).includes(ideaTag)), ds = all.slice(0, 6 + ideaMore);
   const want = S.dishes.filter(d => !d.lv && d.vids.length).reverse(), next = EASY.map(([id, why]) => ({ d: dish(id) || LIB.get(id), why })).filter(x => !x.d.lv).slice(0, 3);
   return `<div class="page">${pageTop('学菜', '刷到想吃的，先存下来', SCENE.ideas)}<div class="paste"><label for="share-in"><i class="play">${ICON.play}</i>抖音链接放这里</label><textarea id="share-in" rows="2" placeholder="在抖音点分享、复制链接，粘贴到这里"></textarea><button class="pill full" data-a="grab">存成想学的菜</button></div>
+<button class="dosecard" data-a="scannew"><i class="play food">${ICON.scan}</i><span><b>传截图，认出配料</b>视频里的配料表截个图，传上来自动填好</span>${ICON.go}</button>
 <h2>想学的${want.length ? ` ${want.length} 道` : ''}</h2>${card(want.map(d => learnRow(d, `${d.vids[0].by ? h(d.vids[0].by) + '　' : ''}${d.ing.length ? '配料记好了，可以开做' : '<span class="warn">还没记配料</span>'}`)).join('') || '<p class="sub">两个人都可以往这里存。</p>')}
-<button class="dosecard" data-a="dose"><span><b>该放多少料？</b>选做法，填重量，直接告诉你放几勺</span>${ICON.go}</button>
+<button class="dosecard" data-a="dose"><i class="play food">${ICON.spoon}</i><span><b>该放多少料？</b>选做法，填重量，直接告诉你放几勺</span>${ICON.go}</button>
 <h2>搜一道菜</h2><div class="hunt"><input id="hunt-in" placeholder="想做什么菜" aria-label="想做什么菜" maxlength="20"><button class="pill" data-a="hunt">去抖音搜</button></div>
 ${next.length ? `<h2>下一道学这个</h2>${card(next.map(x => learnRow(x.d, h(x.why))).join(''))}` : ''}
 ${all.length ? `<h2>更多灵感</h2><div class="chips">${tags.map(t => `<button data-a="itag" data-id="${t}" class="${t === ideaTag ? 'on' : ''}">${t}</button>`).join('')}</div><div class="cards">${ds.map(d => `<article><button class="pic" data-a="dish" data-id="${d.id}" aria-label="看${d.name}的做法">${dishArt(d)}</button><h3>${d.name}</h3><p>${d.desc}</p><button class="pill full" data-a="take" data-id="${d.id}">加入菜单</button></article>`).join('')}</div>${all.length > ds.length ? `<button class="more" data-a="ideamore">还有 ${all.length - ds.length} 道，接着看</button>` : ''}` : ''}</div>`;
@@ -481,7 +482,7 @@ const dishSheet = id => {
   sheet(h(d.name), `${mine ? `<div class="photo"><span class="big">${picOf(d)}</span><button class="cam" data-a="cover" data-id="${h(id)}">${ICON.camera}换封面</button></div>${shotRow(id)}` : `<div class="big">${picOf(d)}</div>`}<div class="meta" style="margin-top:12px;gap:14px;flex-wrap:wrap">${mine ? '' : stars(starOf(d))}${lovePill(d.love)}${mine ? `<span>${LV[d.lv]}</span><span>销量 ${d.sold}</span>` : ''}</div>${d.desc ? `<p style="margin-top:8px">${h(d.desc)}</p>` : ''}${bad.length ? `<p class="warn" style="margin-top:8px">注意：有忌口的 ${h(bad.join('、'))}</p>` : ''}${last ? `<div class="tip"><b>上次（${dayName(last.d)}）：</b>${h(logText(last))}</div>` : ''}
 ${mine ? scoreCard(d) : ''}${d.vids.map((v, i) => `<div class="vid"><i class="play">${ICON.play}</i><span class="grow"><b>${h(v.t || '教程视频')}</b><small>${h(v.by || '抖音视频')}</small></span><button class="pill" data-a="vidcopy" data-id="${h(id)}" data-n="${i}">复制</button><a class="pill full" href="${h(v.u)}" target="_blank" rel="noopener noreferrer">去看</a></div>`).join('')}${mine && !d.vids.length ? `<button class="vid none" data-a="addvid" data-id="${h(id)}"><i class="play">${ICON.link}</i><span class="grow"><b>放抖音链接</b><small>下次做的时候，点开就能看</small></span>${ICON.plus}</button>` : ''}
 <div class="chips" style="margin-top:12px">${mine && d.vids.length ? `<button data-a="addvid" data-id="${h(id)}">再放一个视频</button>` : ''}<button data-a="hunt" data-id="${h(d.name)}">去抖音搜这道菜</button></div>
-${d.ing.length ? `<h3 class="split">用料${mine ? `<button class="pill" data-a="write" data-id="${h(id)}">${ICON.plus}加食材、辅料</button>` : ''}</h3><div class="chips">${SCALES.map(([k, t]) => `<button data-a="scale" data-id="${h(id)}" data-n="${k}" class="${scale === k ? 'on' : ''}" aria-pressed="${scale === k}">${t}</button>`).join('')}</div>${scale > 1 ? '<p class="sub" style="margin-top:8px">加量做的时候，盐和酱油先放八成，尝了再补。</p>' : ''}${bySide(d.ing, i => i[2], l => `<ul class="ings">${l.map(ingRow).join('')}</ul>`)}<p class="sub" style="margin-top:8px">大勺15毫升、小勺5毫升，都是平勺，按量勺算。</p>` : ''}${d.steps.length ? `<h3>做法</h3><ol class="howto">${d.steps.map(s => `<li>${h(s)}</li>`).join('')}</ol>` : ''}${mine && !d.ing.length ? `<button class="vid none" data-a="write" data-id="${h(id)}"><i class="play food">${ICON.carrot}</i><span class="grow"><b>加食材和辅料</b><small>常用的点一下就加上，用量随手调</small></span>${ICON.plus}</button>` : ''}${!d.steps.length ? `<div class="tip">还没写做法。点“写菜谱”，边看视频边记，下次就不用再翻视频了。</div>` : ''}
+${d.ing.length ? `<h3 class="split">用料${mine ? `<button class="pill" data-a="write" data-id="${h(id)}">${ICON.plus}加食材、辅料</button>` : ''}</h3><div class="chips">${SCALES.map(([k, t]) => `<button data-a="scale" data-id="${h(id)}" data-n="${k}" class="${scale === k ? 'on' : ''}" aria-pressed="${scale === k}">${t}</button>`).join('')}</div>${scale > 1 ? '<p class="sub" style="margin-top:8px">加量做的时候，盐和酱油先放八成，尝了再补。</p>' : ''}${bySide(d.ing, i => i[2], l => `<ul class="ings">${l.map(ingRow).join('')}</ul>`)}<p class="sub" style="margin-top:8px">大勺15毫升、小勺5毫升，都是平勺，按量勺算。</p>` : ''}${d.steps.length ? `<h3>做法</h3><ol class="howto">${d.steps.map(s => `<li>${h(s)}</li>`).join('')}</ol>` : ''}${mine && !d.ing.length ? `<button class="vid none" data-a="write" data-id="${h(id)}"><i class="play food">${ICON.carrot}</i><span class="grow"><b>加食材和辅料</b><small>常用的点一下就加上，用量随手调</small></span>${ICON.plus}</button><button class="vid none" data-a="scanfor" data-id="${h(id)}"><i class="play food">${ICON.scan}</i><span class="grow"><b>传截图，认出配料</b><small>视频或菜谱的截图都行，自动填好</small></span>${ICON.plus}</button>` : ''}${!d.steps.length ? `<div class="tip">还没写做法。点“写菜谱”，边看视频边记，下次就不用再翻视频了。</div>` : ''}
 ${mine ? rateList(id) : ''}${log.length > 1 ? `<h3>做菜记录</h3>${[...log].reverse().slice(1, 6).map(l => `<p class="sub">${dayName(l.d)}：${h(logText(l))}</p>`).join('')}` : ''}`,
     mine ? `<button class="pill" data-a="want" data-id="${h(id)}">想吃</button><button class="pill full" style="flex:1.6" data-a="${d.steps.length ? 'cook' : 'write'}" data-id="${h(id)}">${d.steps.length ? '开始做' : '写菜谱'}</button>` : `<button class="pill full" data-a="take" data-id="${h(id)}">加入菜单</button>`,
     mine ? `<button class="tool" data-a="edit" data-id="${h(id)}">${ICON.edit}编辑</button><button class="tool red" data-a="del" data-id="${h(id)}">${ICON.trash}删除</button>` : '');
@@ -664,6 +665,41 @@ const paintFound = () => { // 文案里写了配料和步骤，点一下就填�
   const f = draft.found, has = new Set(mixRows().map(rowName)), ing = f ? f.ing.filter(i => !has.has(i[0])) : [], steps = f && !$('#f-steps').value.trim() ? f.steps : [], t = notesText({ ing, steps });
   $('#f-found').innerHTML = t ? `<span class="grow">文案里写了 ${t}</span><button class="pill" data-a="found">一起加上</button>` : ''; $('#f-found').hidden = !t;
 };
+/* 传截图，自动认配料。字在手机上认，截图不上传 */
+let scanTo = null; // 选好截图以后填到哪：null 是现在开着的表单，空字符串是新的一道菜，其他是菜的编号
+const pickShots = to => { scanTo = to; $('#pics').click(); };
+const SCANNING = { down: p => `第一次用，先下载认字的工具（6 兆），以后就不用了　${Math.round(p * 100)}%`, load: () => '工具准备好了，马上开始', read: (p, s) => s.all > 1 ? `正在认第 ${s.at} 张，一共 ${s.all} 张` : '正在认截图里的字' };
+const paintScan = () => {
+  const s = draft.scan, box = $('#f-scan'), btn = (t, sub) => `<button class="scanbtn" data-a="scan"><i class="play food">${ICON.scan}</i><span class="grow"><b>${t}</b><small>${sub}</small></span>${ICON.go}</button>`; if (!box) return;
+  if (!s) { box.innerHTML = btn('传截图，自动认配料', '抖音、小红书、菜谱的截图都行，可以一次选几张'); return; }
+  const pics = s.urls.length ? `<div class="scanpics">${s.urls.map((u, i) => `<button data-a="scanpic" aria-label="放大第${i + 1}张截图"><img src="${u}" alt="第${i + 1}张截图"></button>`).join('')}</div>` : '';
+  if (s.busy) { box.innerHTML = `${pics}<p class="scansay" role="status">${SCANNING[s.step](s.p, s)}</p><div class="prog"><i style="width:${Math.round((s.at - 1 + (s.step === 'read' ? s.p : 0)) / s.all * 92 + (s.step === 'down' ? s.p * 6 : 4))}%"></i></div>`; return; }
+  const got = notesText({ ing: s.added, steps: s.steps }), all = s.rows.length ? `<details ${got ? '' : 'open'}><summary>认出来的全部文字（点一行，就加进配料）</summary><div class="picks">${s.rows.map((t, i) => `<button data-a="scanrow" data-id="${i}">${h(t)}</button>`).join('')}</div></details>` : '';
+  box.innerHTML = `${pics}<p class="scansay" role="status">${s.old ? '这台手机的系统旧了点，网页里认不了字。可以在相册里长按截图上的字，点“拷贝”，再粘贴到下面的“现成的文案”里。' : s.fail || (got ? `<b>认出 ${got}，已经填好。</b>对着截图看一遍，错的直接改。` : s.dup ? '这些配料都已经有了。' : s.rows.length ? '没找到配料。下面是认出来的字，点一下可以加进去。' : '没认出字来，换一张清楚点的试试。')}</p>${all}<div class="scanend">${got ? '<button class="pill" data-a="unscan">撤掉这次的</button>' : ''}${s.old ? '' : `<button class="pill" data-a="scan">${got ? '再传一张' : '重新选截图'}</button>`}</div>`;
+};
+const scanPics = async files => {
+  const l = files.filter(f => /^image\//.test(f.type) || !f.type).slice(0, 9); if (!l.length) return toast('请选图片');
+  if (scanTo !== null || !$('#f-scan')) editSheet(scanTo || ''); scanTo = null; const mine = draft; if (mine.scan?.busy) return toast('上一批还没认完');
+  for (const u of mine.scan?.urls || []) URL.revokeObjectURL(u);
+  const s = mine.scan = { urls: l.map(f => URL.createObjectURL(f)), all: l.length, at: 1, step: 'load', p: 0, busy: true, rows: [], added: [], steps: [], old: !Shot.ok() }, box = $('#f-scan'), gone = () => draft !== mine || $('#f-scan') !== box;
+  if (s.old) { s.busy = false; paintScan(); $('#f-text').open = true; return; }
+  paintScan(); box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  const read = []; let t = 0;
+  for (const [i, f] of l.entries()) {
+    s.at = i + 1; s.p = 0; if (s.step === 'read') paintScan();
+    try { read.push(await Shot.scan(f, (step, p) => { if (gone()) return; const now = Date.now(), change = step !== s.step; s.step = step; s.p = p; if (change || now - t > 120) { t = now; const bar = !change && box.querySelector('.prog i'); if (bar && step === 'read') bar.style.width = `${Math.round((s.at - 1 + p) / s.all * 92 + 4)}%`; else paintScan(); } })); }
+    catch (e) { if (gone()) break; if (!read.length || !/image/.test(e.message)) s.fail = e.message === 'image' ? '这张图片打不开，换一张试试。' : /download|fetch|Load failed|network/i.test(e.message) ? '认字的工具没下载下来，检查一下网络，再试一次。' : '这次没认出来，再试一次，或者换一张小一点的截图。'; if (!/image/.test(e.message)) break; }
+    if (gone()) break;
+  }
+  if (gone()) { Shot.stop(); for (const u of s.urls) URL.revokeObjectURL(u); return; }
+  s.busy = false; if (read.length) { s.fail = ''; takeRead(s, Shot.parse(read, [...S.dishes, ...LIB.values()].map(d => d.name))); } paintScan(); paintFound();
+};
+const takeRead = (s, r) => { // 认出来的填进表单：配料加在后面，菜名和做法只在还空着的时候填
+  const n = $('#f-name'), f = $('#f-steps'), auto = !n.value.trim() || n.value === draft.auto; s.rows = r.rows.flatMap(t => t.length > 22 ? t.split(/[，。；;！!？?]/) : [t]).map(t => t.trim()).filter(t => t.length > 1 && /[\u4e00-\u9fff]/.test(t)).slice(0, 80);
+  if (auto && r.names[0]) { s.name = n.value = draft.auto = r.names[0].name.slice(0, 30); $('#f-names').innerHTML = namePicks(r.names, n.value); if (!draft.d.id) { const c = guessCat(n.value); if ($('#f-cat').value === draft.d.cat && S.cats.some(x => x.id === c)) $('#f-cat').value = c; } }
+  for (const [a, q] of r.ing) { const row = putMix(a, q, sideOf(a)); if (row) { row.classList.add('fresh'); s.added.push([a, q]); } else s.dup = true; } paintMix();
+  if (r.steps.length && !f.value.trim()) { f.value = r.steps.join('\n'); s.steps = r.steps; }
+};
 const linkSheet = id => {
   const d = dish(id); if (!d) return closeSheet();
   sheet(`${h(d.name)}的抖音视频`, `<div class="dy"><label for="l-text"><i class="play">${ICON.play}</i>把链接粘贴到这里</label><textarea id="l-text" rows="4" placeholder="长按这里，点“粘贴”"></textarea><p class="bad" id="l-tip" role="alert"></p></div><h3>链接从哪里来</h3><ol class="howto"><li>在抖音打开视频，点“分享”</li><li>点“复制链接”</li><li>回到这里，长按上面的框，点“粘贴”</li></ol>`, `<button class="pill" data-a="back" data-id="${h(id)}">返回</button><button class="pill full" style="flex:2" data-a="addvid!" data-id="${h(id)}">放进这道菜</button>`);
@@ -674,14 +710,15 @@ const editSheet = id => {
   draft = { d, photo: undefined, vids: structuredClone(d.vids) };
   sheet(id ? '编辑菜谱' : '添加菜品', `<div class="dy"><label for="f-vid"><i class="play">${ICON.play}</i>抖音链接</label><div id="f-vidlist"></div><textarea id="f-vid" rows="2"></textarea><p class="bad" id="vid-tip" role="alert"></p><div class="found" id="f-found" hidden></div></div>
 <div class="topline"><button class="photo sq" data-a="shoot" aria-label="换封面"><span class="pic" id="shot">${id ? picOf(d) : dishArt(d)}</span><span class="cam">${ICON.camera}换封面</span></button><div><label class="f">菜名<input id="f-name" maxlength="30" value="${h(d.name)}" placeholder="比如：红烧排骨"></label><div id="f-names"></div><label class="f">分类<select id="f-cat">${S.cats.map(c => `<option value="${h(c.id)}" ${c.id === d.cat ? 'selected' : ''}>${h(c.name)}</option>`).join('')}</select></label></div></div>
+<section class="scan" id="f-scan"></section>
 ${mixBox(d.ing, 0)}${mixBox(d.ing, 1)}
-<details class="bulk"><summary>有现成的文案？整段粘进来，自动分好</summary><textarea id="f-bulk" rows="4" placeholder="五花肉500克，生抽两勺，盐少许"></textarea><button class="pill" data-a="bulk">分成食材和辅料</button></details>
+<details class="bulk" id="f-text"><summary>有现成的文案？整段粘进来，自动分好</summary><textarea id="f-bulk" rows="4" placeholder="五花肉500克，生抽两勺，盐少许"></textarea><button class="pill" data-a="bulk">分成食材和辅料</button></details>
 <label class="f">做法（一行一步）<textarea id="f-steps" rows="6" placeholder="排骨焯水&#10;炒糖色">${h(d.steps.join('\n'))}</textarea></label>
 <div class="pair"><label class="f">爱心价<input id="f-love" type="number" inputmode="numeric" min="0" max="99999" value="${h(d.love)}"></label><label class="f">一句话介绍<input id="f-desc" maxlength="80" value="${h(d.desc)}" placeholder="可以不写"></label></div>
 <div class="f" style="margin-top:14px;font-size:15px;font-weight:600">熟练度<div class="chips" id="f-lv" style="margin-top:6px;font-weight:400">${LV.map((t, i) => `<button type="button" data-a="lv" data-id="${i}" class="${d.lv === i ? 'on' : ''}">${t}</button>`).join('')}</div></div>
 <div class="f" style="margin-top:14px;font-size:15px;font-weight:600">推荐几颗星${starBtns(d.star, 'edit')}<p class="sub" style="font-weight:400">有人打分以后，就按打的分来算。</p></div>`,
     `<button class="pill full" data-a="save!" data-id="${h(id || '')}">保存</button>`, id ? `<button class="tool red" data-a="del" data-id="${h(id)}">${ICON.trash}删除</button>` : '');
-  paintVids(); paintMix(); draft.start = formNow();
+  paintVids(); paintScan(); paintMix(); draft.start = formNow();
 };
 const leave = () => { if ($('#sheet').open && $('#f-steps') && formNow() !== draft.start) ask('还没保存', '现在关掉，刚才填的就没了。', '不要了', closeSheet); else closeSheet(); };
 // 去抖音看视频时，手机可能把这个网页清掉：离开时把没写完的菜谱存一份，回来接着写
@@ -861,6 +898,12 @@ const A = {
   },
   name: b => { const n = $('#grab-name') || $('#f-name'); n.value = b.dataset.id; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); if ($('#grab-tip')) $('#grab-tip').textContent = grabTip(b.dataset.id); else draft.auto = b.dataset.id; },
   found: () => { const { n } = putNotes(draft.found); paintFound(); toast(`加好了${n ? ` ${n} 样` : ''}，看看有没有多余的`); },
+  scan: () => pickShots(null), scannew: () => pickShots(''), scanfor: b => pickShots(b.dataset.id), scanpic: b => b.classList.toggle('big'),
+  scanrow: b => { // 点一行认出来的字，加进配料；已经加过的再点一下就去掉
+    const s = draft.scan, t = s.rows[b.dataset.id], l = Shot.items(t, true), y = b.getBoundingClientRect().top, add = (l.length ? l : [parseIng(t.slice(0, 40))]).map(([n, q]) => putMix(n, q, sideOf(n))).filter(Boolean); if (!add.length) return toast('这一行的已经有了');
+    for (const r of add) r.classList.add('fresh'); b.classList.add('on'); paintMix(); $('#sheet .body').scrollTop += b.getBoundingClientRect().top - y; toast(`加了${add.map(rowName).join('、')}`);
+  },
+  unscan: () => { const s = draft.scan, names = new Set(s.added.map(i => i[0])); for (const r of mixRows()) if (r.classList.contains('fresh') && names.has(rowName(r))) A.mixdel(r); const f = $('#f-steps'), n = $('#f-name'); if (s.steps.length && f.value === s.steps.join('\n')) f.value = ''; if (s.name && n.value === s.name && !draft.d.name) { n.value = ''; $('#f-names').innerHTML = ''; } for (const u of s.urls) URL.revokeObjectURL(u); draft.scan = null; paintScan(); },
   bulk: () => {
     const t = $('#f-bulk').value, f = readNotes(t), ing = f.ing.length ? f.ing : pickFrom(t); if (!ing.length && !f.steps.length) return toast('没找到配料，检查一下文案');
     const { n, steps } = putNotes({ ing, steps: f.steps }); $('#f-bulk').value = ''; toast(n || steps ? `分好了${n ? ` ${n} 样` : ''}${steps ? `，还有 ${steps} 步做法` : ''}，看看有没有多余的` : '这些都已经有了');
@@ -1002,6 +1045,8 @@ $('#photo').addEventListener('change', async e => {
   const bad = fs.length - out.length; if (!out.length) return toast(bad > 1 ? '这些照片打不开，换几张试试' : '这张照片打不开，换一张试试');
   hush(); fn(out, bad ? `有 ${bad} 张打不开，跳过了` : all.length > 9 ? '一次最多 9 张，剩下的再传一次' : '');
 });
+$('#pics').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) scanPics(l); });
+document.addEventListener('paste', e => { const l = $('#f-scan') && $('#sheet').open ? [...e.clipboardData?.files || []].filter(f => /^image\//.test(f.type)) : []; if (l.length) { e.preventDefault(); scanTo = null; scanPics(l); } }); // 截图可以直接粘贴
 $('#restore').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const lines = readLines(f); let x, s;

@@ -37,7 +37,12 @@ PORT = int(os.environ.get('PORT') or 8080)
 HOST = os.environ.get('HOST') or '0.0.0.0'
 
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-         '.png': 'image/png', '.webmanifest': 'application/manifest+json'}
+         '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8',
+         '.woff2': 'font/woff2', '.gz': 'application/octet-stream'}  # .gz 是认字用的模型，网页自己解压
+WEB_FILE = re.compile(r'^(?:[\w-]+/)?[\w-]+(?:\.[\w-]+)+$', re.ASCII)  # docs 里的文件，或者下一层文件夹里的；点开头的不给
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+       "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+WORKER_CSP = "default-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'"  # 认截图的后台程序要跑 WebAssembly
 ID = re.compile(r'^[\w-]{1,40}$', re.ASCII)
 LISTS = ('dishes', 'orders', 'fridge', 'shots', 'rates')  # 按 id 合并的列表；shots 是自己做的菜的照片清单，rates 是评分
 VALUES = {'name': str, 'slogan': str, 'avoid': str, 'chef': str, 'ava': str, 'cats': list, 'gone': list}  # 整个替换的值
@@ -257,11 +262,18 @@ def remove(path):
 def web_version():
     """网页文件的指纹。升级以后它会变，开着的手机看到就自己刷新。"""
     d = hashlib.sha256()
-    for name in sorted(os.listdir(WEB)):
-        if os.path.splitext(name)[1] in TYPES:
-            with open(os.path.join(WEB, name), 'rb') as f:
-                d.update(name.encode() + f.read())
+    for name in sorted(web_files()):
+        with open(os.path.join(WEB, name), 'rb') as f:
+            d.update(name.encode() + f.read())
     return d.hexdigest()[:12]
+
+
+def web_files():
+    for name in os.listdir(WEB):
+        full = os.path.join(WEB, name)
+        for x in [name + '/' + n for n in os.listdir(full)] if os.path.isdir(full) else [name]:
+            if WEB_FILE.match(x) and os.path.splitext(x)[1] in TYPES and os.path.isfile(os.path.join(WEB, x)):
+                yield x
 
 
 def image_type(b):
@@ -406,18 +418,19 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(body, bytes):
             body = json.dumps(body, separators=(',', ':')).encode()
         self.send_response(code)
-        if len(body) > 1000 and not ctype.startswith('image/') and 'gzip' in self.headers.get('Accept-Encoding', ''):
+        if len(body) > 1000 and not ctype.startswith(('image/', 'font/', 'application/octet')) and 'gzip' in self.headers.get('Accept-Encoding', ''):
             body = gzip.compress(body, 5)
             self.send_header('Content-Encoding', 'gzip')
-        if code != 204:
+        if code not in (204, 304):
             self.send_header('Content-Type', ctype)
             self.send_header('Content-Length', str(len(body)))
         names = {k for k, _ in headers}
         for k, v in list(headers) + [
                 ('X-Content-Type-Options', 'nosniff'),
-                ('Referrer-Policy', 'no-referrer'),
-                ('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")]:
+                ('Referrer-Policy', 'no-referrer')]:
             self.send_header(k, v)
+        if 'Content-Security-Policy' not in names:
+            self.send_header('Content-Security-Policy', CSP)
         if 'Cache-Control' not in names:
             self.send_header('Cache-Control', 'no-cache' if ctype.startswith('text/') else 'no-store')
         self.end_headers()
@@ -477,13 +490,20 @@ class Handler(BaseHTTPRequestHandler):
     def static(self, path):
         name = path.lstrip('/') or 'index.html'
         ctype = TYPES.get(os.path.splitext(name)[1])
-        if not ctype or name not in os.listdir(WEB):  # 只给 docs 里直接列出的文件
+        if not ctype or not WEB_FILE.match(name) or not os.path.isfile(os.path.join(WEB, name)):
             return self.send(404, b'404', 'text/plain')
         with open(os.path.join(WEB, name), 'rb') as f:
             data = f.read()
         if name == 'index.html':
             data = data.replace(b'<head>', b'<head>\n<meta name="kitchen-server" content="%s">' % VERSION.encode(), 1)
-        self.send(200, data, ctype, [('Cache-Control', 'no-cache')])
+        # 没变过的文件不用重新下载；图片和字体改了会换名字，直接用手机里存的
+        tag = '"%s"' % hashlib.sha256(data).hexdigest()[:20]
+        headers = [('ETag', tag), ('Cache-Control', 'public, max-age=2592000' if name.startswith(('pic/', 'font/')) else 'no-cache')]
+        if name == 'ocr/worker.js':
+            headers.append(('Content-Security-Policy', WORKER_CSP))
+        if tag in re.split(r'\s*,\s*', self.headers.get('If-None-Match', '').replace('W/', '')):
+            return self.send(304, b'', ctype, headers)
+        self.send(200, data, ctype, headers)
 
     def api(self, path, query):
         m = self.command

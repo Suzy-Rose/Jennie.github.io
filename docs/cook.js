@@ -1,8 +1,9 @@
 // 用量换算、识别抖音分享、下料参考。都是纯计算，不碰页面。
 const CN = { 半: .5, 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
-const UNIT = '克|千克|公斤|斤|毫升|升|g|kg|ml|mL|ML|大勺|小勺|汤勺|茶勺|勺|个|根|瓣|片|颗|粒|把|碗|只|条|块|盒|袋|包|头|朵|张|棵|节|段|滴|撮|杯|罐|听|两';
-const NUM = '\\d+(?:\\.\\d+)?|半|[一两二三四五六七八九十]';
-const AMOUNT = `(?:(?:${NUM})(?:[-~到]\\d+)?\\s*(?:大|小)?(?:${UNIT})半?|适量|少许|一点点?|一小把|一大碗)`;
+const UNIT = '克|千克|公斤|斤|毫升|升|g|G|kg|KG|Kg|ml|mL|ML|L|大勺|小勺|汤勺|茶勺|勺|汤匙|茶匙|匙|个|根|瓣|片|颗|粒|把|碗|只|条|块|盒|袋|包|头|朵|张|棵|节|段|滴|撮|杯|罐|听|两|瓶|枚|尾|扇|捆|份|圈|板|串|截|株|扎';
+const NUM = '\\d+(?:[./]\\d+)?|半|[一两二三四五六七八九十]';
+const numOf = s => CN[s] || (s.includes('/') ? s.split('/')[0] / s.split('/')[1] : +s); // “1/2”是一半
+const AMOUNT = `(?:(?:${NUM})(?:[-~～—–到]\\d+)?\\s*(?:大|小|整|满)?(?:${UNIT})半?|几(?:大|小)?(?:${UNIT})|适量|少许|少量|若干|一点点?|一小把|一大碗)`;
 
 // 每小勺（5毫升平勺）大约多少克，只收常用调料；都是家常估算
 const PER_TSP = { 盐: 6, 白糖: 4, 冰糖: 4, 红糖: 4, 糖: 4, 淀粉: 3, 黑胡椒: 2, 白胡椒: 2, 胡椒: 2, 花椒粉: 2, 花椒: 2, 辣椒面: 2, 鸡精: 4, 味精: 4, 豆瓣酱: 6, 甜面酱: 6, 豆豉: 4, 蚝油: 6, 白芝麻: 3, 孜然: 2 };
@@ -13,7 +14,7 @@ const spoons = tsp => {
 // “生抽 15毫升” → “约1大勺”；换算不了就返回空
 const hint = (name, qty) => {
   const m = String(qty).trim().match(new RegExp(`^(${NUM})\\s*(克|g|毫升|ml|大勺|小勺|汤勺|勺)(半?)$`, 'i')); if (!m) return '';
-  const n = (CN[m[1]] || +m[1]) + (m[3] ? .5 : 0), u = m[2].toLowerCase(), k = Object.keys(PER_TSP).find(k => name === k || name.endsWith(k));
+  const n = numOf(m[1]) + (m[3] ? .5 : 0), u = m[2].toLowerCase(), k = Object.keys(PER_TSP).find(k => name === k || name.endsWith(k));
   if (u.endsWith('勺')) { const tsp = n * (u === '小勺' ? 1 : 3); return `${u === '勺' ? '按大勺算' : ''}约${k ? tidy(tsp * PER_TSP[k]) + '克' : tidy(tsp * 5) + '毫升'}`; }
   if (u === '毫升' || u === 'ml') return n <= 60 ? '约' + spoons(n / 5) : '';
   return k && n / PER_TSP[k] <= 12 ? '约' + spoons(n / PER_TSP[k]) : '';
@@ -21,20 +22,21 @@ const hint = (name, qty) => {
 const tidy = n => n >= 20 ? Math.round(n) : Math.max(.5, Math.round(n * 2) / 2);
 const scaleQty = (qty, k) => {
   if (k === 1) return qty;
+  const r = String(qty).match(/^(\d+(?:\.\d+)?)\s*[-~～—–到]\s*(\d+(?:\.\d+)?)(\D.*)$/); if (r) return `${tidy(r[1] * k)}-${tidy(r[2] * k)}${r[3]}`; // “2-3个”
   const m = String(qty).match(new RegExp(`^(${NUM})(.+?)(半?)$`)); if (!m || /^[点些小大]/.test(m[2]) && !/^[大小]勺/.test(m[2])) return qty;
-  return tidy(((CN[m[1]] || +m[1]) + (m[3] ? .5 : 0)) * k) + m[2]; // “1大勺半”是 1.5 大勺
+  return tidy((numOf(m[1]) + (m[3] ? .5 : 0)) * k) + m[2]; // “1大勺半”是 1.5 大勺
 };
 // 加号减号按一下，用量变一档：克和毫升看多少，变 1、5、10 或 50；勺和碗变一半；其他一个一个变。没有数的（少许、适量）返回空
 const stepQty = (qty, dir) => {
   const m = String(qty).trim().match(new RegExp(`^(${NUM})\\s*(\\D*?)(半?)$`)); if (!m || !m[2]) return '';
-  const n = (CN[m[1]] || +m[1]) + (m[3] ? .5 : 0), u = m[2], fine = /^(?:克|毫升|g|ml)/i.test(u), x = n + dir * .001;
+  const n = numOf(m[1]) + (m[3] ? .5 : 0), u = m[2], fine = /^(?:克|毫升|g|ml)/i.test(u), x = n + dir * .001;
   const step = fine ? x < 10 ? 1 : x < 50 ? 5 : x < 200 ? 10 : 50 : /勺|碗|杯|斤/.test(u) ? .5 : 1, least = fine || /瓣|片|滴|粒|朵|段|把|撮/.test(u) ? 1 : .5;
   const v = Math.max(least, dir > 0 ? (Math.floor(n / step + 1e-9) + 1) * step : (Math.ceil(n / step - 1e-9) - 1) * step);
   return (v === .5 ? '半' : v) + u;
 };
 
 // 食材还是辅料：油盐酱醋、葱姜蒜、水这些是辅料（1），其他是食材（0）
-const SIDE = /(?:盐|糖|油|生抽|老抽|味极鲜|酱|醋|料酒|啤酒|黄酒|白酒|淀粉|生粉|[椒香然喱鸡蒜姜]粉|辣椒面|胡椒|花椒|麻椒|剁椒|泡椒|干辣椒|小米辣|八角|桂皮|香叶|草果|茴香|陈皮|十三香|味精|鸡精|豆豉|孜然|味淋|芝麻|咖喱块?|腐乳|老干妈|底料|料包|料汁|柠檬汁|蜂蜜|酵母|小苏打|泡打粉|面包糠|高汤|水|香菜|葱[花段白末丝叶]?|姜[片丝末蓉]?|蒜[末蓉泥瓣片头]?)$/;
+const SIDE = /(?:盐巴?|糖|油|生抽|老抽|味极鲜|一品鲜|酱|豆瓣|醋|料酒|啤酒|黄酒|白酒|淀粉|生粉|[椒香然喱鸡蒜姜]粉|辣椒面|胡椒|花椒|麻椒|剁椒|泡椒|干辣椒|小米辣|八角|桂皮|香叶|草果|茴香|陈皮|十三香|味精|鸡精|豆豉|孜然|味淋|芝麻|咖喱块?|腐乳|老干妈|底料|料包|料汁|柠檬汁|蜂蜜|酵母|小苏打|泡打粉|面包糠|高汤|水|香菜|葱[花段白末丝叶]?|姜[片丝末蓉]?|蒜[末蓉泥瓣片头]?)$/;
 const sideOf = n => !/洋葱/.test(n) && SIDE.test(n.replace(/[（(].*$/, '').trim()) ? 1 : 0;
 // 常用的，点一下就加上；后面是先给的用量
 const FOODS = ['五花肉 300克', '猪里脊 200克', '排骨 500克', '牛肉 300克', '鸡腿 2个', '鸡翅 10个', '虾 300克', '鸡蛋 2个', '豆腐 1块', '土豆 2个', '番茄 2个', '豆角 300克', '青椒 2个', '茄子 2根', '黄瓜 1根', '白菜 半棵', '胡萝卜 1根', '洋葱 1个', '香菇 5朵', '蒜苗 4根', '面条 200克', '大米 200克'];
@@ -88,6 +90,10 @@ const pickSteps = text => {
   for (const m of l) { // 配料也可能编了号，所以看到新的“1”就重新开始，留最后那一串
     if (n(m) === 1) { out.length = 0; from = 0; } if (n(m) !== out.length + 1 || from < 0) continue;
     if (out.length) out.at(-1).end = m.index; out.push({ at: m.index + m[0].length, end: text.length });
+  }
+  if (out.length < 2) { // 步骤连着写、中间没有标点：“…备用2.热锅…3.下肉…”，要接连数到三才算
+    const more = []; for (const m of text.matchAll(/(\d{1,2})\s*[.、．)）]\s*(?=[\u4e00-\u9fff])/g)) { if (/\d/.test(text[m.index - 1] || '')) continue; if (+m[1] === 1 && more.length < 3) more.length = 0; if (+m[1] !== more.length + 1) continue; if (more.length) more.at(-1).end = m.index; more.push({ at: m.index + m[0].length, end: text.length }); }
+    if (more.length > 2) out.splice(0, out.length, ...more);
   }
   const steps = out.map(o => text.slice(o.at, o.end).replace(/\s+/g, ' ').replace(/[；;，,。\s]+$/, '').trim()).filter(t => t.length > 1).map(t => t.slice(0, 200));
   return steps.filter(t => t.length <= 14 && new RegExp(`${AMOUNT}$`).test(t)).length * 2 > steps.length ? [] : steps; // 编了号的配料不是步骤

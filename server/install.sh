@@ -22,7 +22,7 @@ fi
 id xiaochufang >/dev/null 2>&1 || useradd --system --no-create-home --shell "$(command -v nologin || echo /bin/false)" xiaochufang
 if [ "$SRC" != "$APP" ]; then
   mkdir -p "$APP/server" "$APP/docs"
-  cp "$SRC"/docs/* "$APP/docs/"
+  cp -r "$SRC"/docs/. "$APP/docs/"
   cp "$SRC"/server/{server.py,install.sh,README.md} "$APP/server/"
 fi
 chmod -R a+rX "$APP"
