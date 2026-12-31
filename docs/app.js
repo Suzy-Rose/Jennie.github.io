@@ -11,6 +11,7 @@ const dayName = s => ({ '-1': '昨天', 0: '今天', 1: '明天', 2: '后天' }[
 const MEALS = ['早餐', '午餐', '晚餐', '夜宵'];
 const STATES = ['待接单', '制作中', '开饭啦', '已评价'];
 const inFrame = window.top !== window.self; // 预览页里没有自己的网址，不能发链接
+const ONLINE = !!$('meta[name=kitchen-server]'); // 由 server.py 打开时，数据存服务器、两台手机同步
 const canLink = !inFrame && /^https?:$/.test(location.protocol);
 
 /* ---------- 存储：数据和照片都只存在这台手机上 ---------- */
@@ -34,10 +35,13 @@ const fresh = () => ({
   gone: [], cart: {}, orders: [], fridge: [], bought: {},
 });
 let S = fresh(), warned = false;
-const save = () => tx('kv', 'readwrite', s => s.put(structuredClone(S), 'state')).catch(() => {
+const save = () => { if (ONLINE) flushSoon(); return keepLocal(); };
+const keepLocal = () => tx('kv', 'readwrite', s => s.put(structuredClone(ONLINE ? { S, base } : S), ONLINE ? 'server' : 'state')).catch(() => {
+  if (ONLINE) return; // 反正服务器上有
   if (!warned) { warned = true; toast('这个浏览器不让保存数据，关掉页面就会丢'); }
 });
 const setPhoto = (id, data) => {
+  if (ONLINE) return sendPhoto(id, data);
   if (data) photos[id] = data; else delete photos[id];
   return tx('photo', 'readwrite', s => data ? s.put(data, id) : s.delete(id)).catch(() => toast('照片没存上，手机空间可能不够'));
 };
@@ -70,6 +74,109 @@ const cleanState = r => {
     fridge: arr(r.fridge).filter(f => f && okId(f.id) && f.name).map(f => ({ id: f.id, name: str(f.name), qty: str(f.qty), exp: okDate(f.exp) ? f.exp : '' })),
     bought: Object.fromEntries(Object.entries(r.bought || {}).filter(([, v]) => okDate(v)).map(([k, v]) => [str(k), v])),
   };
+};
+
+/* ---------- 和服务器同步（只有服务器版用到） ---------- */
+// base 是服务器上确认过的样子；S 和 base 的差别就是还没传上去的改动。断网时照常用，连上后再补传。
+let base = null, rev = null, flushT, flushing = false, down = false;
+const LISTS = ['dishes', 'orders', 'fridge'], VALUES = ['name', 'slogan', 'avoid', 'cats', 'gone'];
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const diff = (a, b) => { // 从 a 变成 b 要改什么
+  const p = {};
+  for (const k of VALUES) if (!same(a[k], b[k])) p[k] = b[k];
+  for (const k of LISTS) {
+    const old = new Map((a[k] || []).map(x => [x.id, x])), c = {};
+    for (const x of b[k]) {
+      const o = old.get(x.id); old.delete(x.id);
+      if (!o) c[x.id] = x; else { const f = Object.keys(x).filter(n => !same(x[n], o[n])); if (f.length) c[x.id] = Object.fromEntries(f.map(n => [n, x[n]])); }
+    }
+    for (const id of old.keys()) c[id] = null;
+    if (Object.keys(c).length) p[k] = c;
+  }
+  const m = {}; for (const n of new Set([...Object.keys(a.bought || {}), ...Object.keys(b.bought)])) if (a.bought?.[n] !== b.bought[n]) m[n] = b.bought[n] ?? null;
+  if (Object.keys(m).length) p.bought = m;
+  return p;
+};
+const applyPatch = (state, p) => { // 规则和 server.py 里的 apply_patch 一致
+  const n = { ...state };
+  for (const k of VALUES) if (k in p) n[k] = p[k];
+  for (const k of LISTS) if (p[k]) {
+    const m = new Map(n[k].map(x => [x.id, x]));
+    for (const [id, c] of Object.entries(p[k])) if (!c) m.delete(id); else if (m.has(id)) m.set(id, { ...m.get(id), ...c }); else if (c.id) m.set(id, c);
+    n[k] = [...m.values()];
+  }
+  if (p.bought) { n.bought = { ...n.bought }; for (const [k, v] of Object.entries(p.bought)) if (v) n.bought[k] = v; else delete n.bought[k]; }
+  return n;
+};
+const api = async (path, opt = {}) => {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 40000);
+  try {
+    const r = await fetch('api/' + path, { cache: path.startsWith('photo/') ? 'default' : 'no-store', credentials: 'same-origin', ...opt, headers: { 'X-Kitchen': '1' }, signal: ctl.signal });
+    if (r.status === 401) { needLogin(); throw Object.assign(new Error('login'), { status: 401 }); }
+    if (!r.ok) throw Object.assign(new Error('http'), { status: r.status });
+    return r.status === 204 ? null : path.startsWith('photo/') && !opt.method ? await r.blob() : await r.json();
+  } finally { clearTimeout(t); }
+};
+const post = (path, o) => api(path, { method: 'POST', body: JSON.stringify(o) });
+const setDown = v => { if (down !== v) { down = v; $('#net').hidden = !v; } };
+const flushSoon = () => { clearTimeout(flushT); flushT = setTimeout(flush, 120); };
+const flush = async () => {
+  if (flushing || !base || rev === null) return;
+  const p = structuredClone(diff(base, S)); if (!Object.keys(p).length) return;
+  flushing = true; let again = true;
+  try { await post('patch', p); base = applyPatch(base, p); setDown(false); keepLocal(); }
+  catch (e) {
+    if (e.status === 400) { S = { ...structuredClone(base), cart: S.cart }; render(); toast('刚才的修改服务器没收下，已经还原'); }
+    else { again = false; if (e.status !== 401) { setDown(true); clearTimeout(flushT); flushT = setTimeout(flush, 4000); } }
+  }
+  flushing = false; if (again) flush();
+};
+const sendPhoto = async (id, data) => {
+  const old = photos[id]; if (data) photos[id] = data; else delete photos[id];
+  if (!data && !old) return;
+  try {
+    const r = await api('photo/' + id, data ? { method: 'PUT', body: toBlob(data) } : { method: 'DELETE' });
+    if (data && r.ver) photos[id] = `api/photo/${id}?v=${r.ver}`;
+  } catch { if (old) photos[id] = old; else delete photos[id]; render(); toast('照片没传上去，等网络好了再试一次'); }
+};
+const toBlob = d => { const [h1, b] = d.split(','); return new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: h1.slice(5).split(';')[0] }); };
+const receive = async doc => {
+  if (!doc.state) { // 服务器还是空的：放入默认菜单，或者这台手机上存着的那份
+    await post('init', diff({}, S)); return;
+  }
+  const clean = cleanState(doc.state); if (!clean) throw new Error('state');
+  const before = S.orders, first = !base, mine = base ? diff(base, S) : {}, cart = S.cart;
+  const { cart: _, ...b } = clean; base = structuredClone(b); rev = doc.rev;
+  S = { ...applyPatch(structuredClone(b), structuredClone(mine)), cart };
+  for (const k of Object.keys(photos)) if (!doc.photos[k] && !photos[k].startsWith('data:')) delete photos[k];
+  for (const [k, v] of Object.entries(doc.photos)) if (okId(k) && /^\w+$/.test(v)) photos[k] = `api/photo/${k}?v=${v}`;
+  keepLocal(); refresh();
+  if (!first) for (const o of S.orders) {
+    const p = before.find(x => x.id === o.id);
+    if (!p && o.status === 0) toast(`收到新订单：${dayName(o.date)}${MEALS[o.meal]}`);
+    else if (p && p.status !== o.status) toast({ '-1': '有一单取消了', 1: '大厨开始做了', 2: '开饭啦，快来吃', 3: '收到评价啦' }[o.status] || '订单更新了');
+  }
+  flush();
+};
+const refresh = () => { // 对方改了东西：更新页面，但不打断正在输入的内容
+  if (query !== null && $('#q')) { const l = $('#list'), y = l.scrollTop; l.innerHTML = listHtml(); l.scrollTop = y; paintCart(); } else render();
+  const id = $('#sheet [data-order]')?.dataset.order;
+  if (id && $('#sheet').open) { const y = $('#sheet .body').scrollTop; if (S.orders.some(o => o.id === id)) { orderSheet(id); $('#sheet .body').scrollTop = y; } else closeSheet(); }
+};
+let looping = false;
+const listen = async () => { // 一直问服务器“有新的吗”，有就马上回来，没有最多等 25 秒
+  if (looping) return; looping = true;
+  for (;;) {
+    try { const doc = await api('state' + (rev === null ? '' : '?rev=' + rev)); if (doc) await receive(doc); setDown(false); }
+    catch (e) { if (e.status === 401) break; setDown(true); await new Promise(ok => { const t = setTimeout(ok, 4000); wake = () => { clearTimeout(t); ok(); }; }); }
+  }
+  looping = false;
+};
+let wake = () => {};
+const needLogin = () => {
+  if ($('#login').open) return;
+  closeSheet(); $('#login').innerHTML = `<form><div class="ava">${AVATAR}</div><h2>小厨房</h2><p class="sub">输入口令就能点菜，这台手机只用输一次。</p><label class="f">口令<input id="word" type="password" autocomplete="current-password" required></label><button class="pill full">进入厨房</button><p class="bad" role="alert"></p></form>`;
+  $('#login').showModal();
 };
 
 /* ---------- 界面状态 ---------- */
@@ -172,8 +279,8 @@ const mePage = () => {
 <div class="stat"><span><b>${done.length}</b>一起吃的饭</span><span><b>${S.dishes.length}</b>会做的菜</span><span><b>${done.reduce((a, o) => a + loveSum(o.items), 0)}</b>攒下的爱心</span></div>
 ${top.length ? `<h2>最常点的</h2>${top.map(d => `<button class="row" data-a="dish" data-id="${h(d.id)}"><span class="pic s">${picOf(d)}</span><span class="grow">${h(d.name)}<small>做过 ${d.sold} 份</small></span>${stars(starOf(d))}</button>`).join('')}` : ''}
 <h2>设置</h2>${row('profile', '忌口和不爱吃的', S.avoid ? h(S.avoid) : '填了之后，点到会提醒')}${row('manage', '管理分类', '改名、排序、设为必选')}${row('invite', '把菜单发给 TA', '对方打开链接就能点菜')}
-${inFrame ? '' : row('backup', '备份到文件', '包含菜谱、照片和订单，换手机时用')}${row('restore', '从备份恢复', '会替换掉这台手机上现有的内容')}${row('tips', '放到手机桌面', '像小程序一样点开就用')}${row('reset', '恢复成最初的菜单', '清空自己加的菜和订单')}
-<p class="sub" style="margin-top:16px">所有内容只存在这台手机的浏览器里，记得偶尔备份。</p></div>`;
+${inFrame ? '' : row('backup', '备份到文件', '包含菜谱、照片和订单，换手机时用')}${row('restore', '从备份恢复', ONLINE ? '会替换掉两个人现有的内容' : '会替换掉这台手机上现有的内容')}${row('tips', '放到手机桌面', '像小程序一样点开就用')}${ONLINE ? row('logout', '退出登录', '下次打开要重新输口令') : ''}${row('reset', '恢复成最初的菜单', '清空自己加的菜和订单')}
+<p class="sub" style="margin-top:16px">${ONLINE ? '内容存在你自己的服务器上，两台手机自动同步。' : '所有内容只存在这台手机的浏览器里，记得偶尔备份。'}</p></div>`;
 };
 
 const NAV = [['kitchen', '厨房', 'hat', kitchen], ['orders', '订单', 'list', ordersPage], ['fridge', '冰箱', 'fridge', fridgePage], ['ideas', '发现', 'find', ideasPage], ['me', '我的', 'me', mePage]];
@@ -230,10 +337,10 @@ ${lack.length ? `<p class="warn" style="margin-top:10px">还没点${h(lack.map(c
     `<button class="pill" data-a="clear">清空</button><button class="pill full" style="flex:2" data-a="order!">下单　${it.reduce((a, x) => a + x.d.love * x.n, 0)} 爱心</button>`);
 };
 
-const orderSheet = id => {
+const orderSheet = id => { // data-order 让同步时知道正开着哪一单
   const o = S.orders.find(x => x.id === id); if (!o) return;
   const act = [['next', '接单，开始做'], ['next', '做好了，开饭'], ['rate', '去评价'], ['again', '再来一单']][o.status];
-  sheet(`${dayName(o.date)}${MEALS[o.meal]}`, `${o.status < 0 ? '<p class="sub">这单已取消</p>' : `<ol class="track">${STATES.map((s, i) => `<li class="${i <= o.status ? 'on' : ''}">${s}</li>`).join('')}</ol>`}
+  sheet(`${dayName(o.date)}${MEALS[o.meal]}`, `<i hidden data-order="${h(id)}"></i>${o.status < 0 ? '<p class="sub">这单已取消</p>' : `<ol class="track">${STATES.map((s, i) => `<li class="${i <= o.status ? 'on' : ''}">${s}</li>`).join('')}</ol>`}
 ${o.items.map(i => `<${dish(i.id) ? `button data-a="dish" data-id="${h(i.id)}"` : 'div'} class="row"><span class="pic s">${picOf(anyDish(i))}</span><span class="grow">${h(i.name)} ×${i.n}<small>${i.rate ? stars(i.rate) : lovePill(i.love * i.n)}</small></span></${dish(i.id) ? 'button' : 'div'}>`).join('')}
 ${o.note ? `<h3>备注</h3><p>${h(o.note)}</p>` : ''}${S.avoid ? `<h3>忌口</h3><p>${h(S.avoid)}</p>` : ''}<div class="chips" style="margin-top:20px">${o.status >= 0 ? `<button data-a="tell" data-id="${h(id)}">${['发给大厨', '告诉 TA 在做了', '喊 TA 吃饭', '把评价发给大厨'][o.status]}</button>` : ''}${o.status === 0 || o.status === 1 ? `<button data-a="cancel" data-id="${h(id)}">取消这单</button>` : ''}${o.status < 0 || o.status === 3 ? `<button data-a="drop" data-id="${h(id)}">删除记录</button>` : ''}</div>`,
     `<button class="pill full" data-a="${act ? act[0] : 'again'}" data-id="${h(id)}">${act ? act[1] : '再来一单'}</button>`);
@@ -297,6 +404,7 @@ const menuPack = () => {
 };
 const invite = async () => {
   const msg = `${S.name}开张啦，想吃什么随便点～`;
+  if (ONLINE) return shareSheet('邀请下单', `${msg}\n${location.origin}${location.pathname}`, '第一次打开要输口令，口令最好当面告诉 TA。之后两台手机会自动同步。');
   if (!canLink) return shareSheet('邀请下单', msg, '这是预览版，链接要等网页正式上线后才有。');
   const u = await linkFor(menuPack());
   shareSheet('邀请下单', `${msg}\n${u}`, u.length > 6000 ? '自己加的菜比较多，链接很长。如果微信里点不开，改用“我的”里的备份文件发过去。' : '对方点开就是你现在的菜单，点好后把订单链接发回给你。自己拍的照片不会跟着链接走。');
@@ -304,7 +412,7 @@ const invite = async () => {
 const tell = async o => {
   const list = o.items.map(i => `${i.name} ×${i.n}`).join('\n'), when = dayName(o.date) + MEALS[o.meal];
   const text = [`【点菜】${when}想吃：\n${list}${o.note ? `\n备注：${o.note}` : ''}`, `收到！${when}正在做：\n${list}`, `开饭啦！\n${list}`, `【评价】${when}\n${o.items.map(i => `${i.name} ${'★'.repeat(i.rate || 0)}`).join('\n')}`][o.status];
-  shareSheet(['发给大厨', '告诉 TA', '喊 TA 吃饭', '发给大厨'][o.status], canLink ? `${text}\n${await linkFor({ k: 'o', o })}` : text, canLink ? '对方点开链接，这单就会出现或更新在 TA 的订单里。' : '这是预览版，链接要等网页正式上线后才有。');
+  shareSheet(['发给大厨', '告诉 TA', '喊 TA 吃饭', '发给大厨'][o.status], ONLINE ? `${text}\n${location.origin}${location.pathname}` : canLink ? `${text}\n${await linkFor({ k: 'o', o })}` : text, ONLINE ? '已经同步到对方那里了。TA 没开着网页的话，去微信喊一声。' : canLink ? '对方点开链接，这单就会出现或更新在 TA 的订单里。' : '这是预览版，链接要等网页正式上线后才有。');
 };
 const finish = o => { for (const i of o.items) { const d = dish(i.id); if (d) d.sold += i.n; } };
 const applyRates = o => { for (const i of o.items) { const d = dish(i.id); if (d && i.rate) { d.rs += i.rate; d.rn++; } } };
@@ -387,7 +495,7 @@ const A = {
     const name = $('#f-name').value.trim(); if (!name) { $('#f-name').focus(); return toast('先写个菜名'); }
     const link = ($('#f-link').value.match(/https?:\/\/[^\s，。]+/i) || [''])[0], id = b.dataset.id || uid();
     const n = { ...draft.d, id, name, cat: $('#f-cat').value, love: clamp($('#f-love').value, 0, 99999) | 0, star: +$('[data-rate=edit]').dataset.v, desc: $('#f-desc').value.trim(), link, ing: $('#f-ing').value.split('\n').map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(\S+)\s+(.+)$/); return m ? [m[1], m[2]] : [s, '']; }), steps: $('#f-steps').value.split('\n').map(s => s.trim()).filter(Boolean) };
-    const old = dish(id); if (old) Object.assign(old, n); else S.dishes.push({ ...n, sold: 0, rs: 0, rn: 0 });
+    const old = dish(id); if (old) { for (const k of ['sold', 'rs', 'rn']) delete n[k]; Object.assign(old, n); } else S.dishes.push({ ...n, sold: 0, rs: 0, rn: 0 });
     if (draft.photo !== undefined) setPhoto(id, draft.photo);
     save(); render(); closeSheet(); toast('保存好了'); if (!old && $('#list')) { const s = $(`section[data-cat="${n.cat}"]`); if (s) $('#list').scrollTop = s.offsetTop; }
   },
@@ -406,16 +514,23 @@ const A = {
   profile: profileSheet, 'profile!': async () => { S.name = $('#p-name').value.trim() || S.name; S.slogan = $('#p-slogan').value.trim(); S.avoid = $('#p-avoid').value.trim(); if (draft.photo !== undefined) setPhoto('_ava', draft.photo); save(); render(); closeSheet(); toast('保存好了'); },
   invite, share: () => navigator.share({ text: shareText }).catch(() => { /* 自己关掉分享面板不算出错 */ }),
   copy: async () => toast(await copy(shareText) ? '复制好了，去微信粘贴' : '复制不了，请长按上面的文字复制'),
+  logout: () => ask('退出登录？', '服务器上的内容不会丢。', '退出', async () => {
+    try { await post('logout', {}); } catch (e) { if (e.status !== 401) return toast('连不上服务器，稍后再试'); }
+    await tx('kv', 'readwrite', s => s.delete('server')).catch(() => {}); location.reload();
+  }),
   backup: async () => {
-    const name = `小厨房备份-${day()}.json`, file = new File([JSON.stringify({ kitchen: 1, state: S, photos })], name, { type: 'application/json' });
+    if (ONLINE) toast('正在打包照片…');
+    let pics; try { pics = Object.fromEntries(await Promise.all(Object.entries(photos).map(async ([k, v]) => [k, v.startsWith('data:') ? v : await dataUrl(await api(v.slice(4)))]))); } catch { return toast('照片没下载全，稍后再备份'); }
+    const name = `小厨房备份-${day()}.json`, file = new File([JSON.stringify({ kitchen: 1, state: S, photos: pics })], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
     toast(/MicroMessenger/i.test(navigator.userAgent) ? '微信里存不了文件，请用手机浏览器打开再备份' : '备份文件已下载');
   },
   restore: () => $('#restore').click(),
-  tips: () => sheet('放到手机桌面', `<h3>苹果手机</h3><p>用 Safari 打开这个网页，点底部的分享按钮，选“添加到主屏幕”。</p><h3>安卓手机</h3><p>用 Chrome 或手机自带浏览器打开，点菜单，选“添加到桌面”或“安装应用”。</p><h3>在微信里打开的话</h3><p>点右上角三个点，选“在浏览器打开”，再按上面的步骤来。</p><p class="sub" style="margin-top:14px">微信和浏览器各存各的数据，固定用其中一个，菜单和订单才不会对不上。</p>`),
+  tips: () => sheet('放到手机桌面', `<h3>苹果手机</h3><p>用 Safari 打开这个网页，点底部的分享按钮，选“添加到主屏幕”。</p><h3>安卓手机</h3><p>用 Chrome 或手机自带浏览器打开，点菜单，选“添加到桌面”或“安装应用”。</p><h3>在微信里打开的话</h3><p>点右上角三个点，选“在浏览器打开”，再按上面的步骤来。</p>${ONLINE ? '' : '<p class="sub" style="margin-top:14px">微信和浏览器各存各的数据，固定用其中一个，菜单和订单才不会对不上。</p>'}`),
   reset: () => ask('全部恢复成最初？', '自己加的菜、照片、订单和冰箱都会清空，找不回来。', '清空', async () => { for (const k of Object.keys(photos)) await setPhoto(k, null); S = fresh(); save(); tab = 'kitchen'; sub = 'menu'; listTop = 0; render(); }),
 };
+const dataUrl = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
 const keepNote = fn => { note = $('#note')?.value ?? note; const y = $('#sheet .body')?.scrollTop || 0; fn(); $('#sheet .body').scrollTop = y; };
 document.addEventListener('click', e => {
   if (e.target === $('#sheet') || e.target === $('#ask')) return e.target.close(); // 点空白处关闭
@@ -450,17 +565,30 @@ $('#restore').addEventListener('change', async e => {
   });
 });
 window.addEventListener('hashchange', readHash);
+if (ONLINE) {
+  $('#login').addEventListener('cancel', e => e.preventDefault());
+  $('#login').addEventListener('submit', async e => {
+    e.preventDefault(); const b = $('#login button'), msg = $('#login .bad'); b.disabled = true; msg.textContent = '';
+    try { await post('login', { password: $('#word').value }); $('#login').close(); listen(); }
+    catch (x) { msg.textContent = x.status === 403 ? '口令不对，再试一次' : x.status === 429 ? '输错太多次，过 10 分钟再试' : '连不上服务器，稍后再试'; }
+    b.disabled = false;
+  });
+  const nudge = () => { if (!document.hidden) { wake(); flush(); } };
+  document.addEventListener('visibilitychange', nudge); window.addEventListener('online', nudge);
+}
 
 /* ---------- 启动 ---------- */
 (async () => {
   render();
   db = await openDb();
-  try {
+  if (ONLINE) {
+    try { const c = await tx('kv', 'readonly', s => s.get('server')), s = cleanState(c?.S); if (s && c.base) { S = s; base = c.base; } } catch { /* 第一次打开 */ }
+  } else try {
     const old = cleanState(await tx('kv', 'readonly', s => s.get('state'))); if (old) S = old;
     const keys = await tx('photo', 'readonly', s => s.getAllKeys()), vals = await tx('photo', 'readonly', s => s.getAll()); keys.forEach((k, i) => { photos[k] = vals[i]; });
   } catch { /* 第一次打开，或浏览器不让存 */ }
   const hr = new Date().getHours(); pick.meal = hr < 9 ? 0 : hr < 13 ? 1 : hr < 20 ? 2 : 3;
-  render(); readHash();
+  render(); if (ONLINE) listen(); readHash();
   navigator.storage?.persist?.().catch(() => {});
   if (canLink && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
