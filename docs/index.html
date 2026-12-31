@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>小厨房点菜</title>
+<meta name="claude:search" content="家庭私房菜点菜小程序：左边选分类，右边点菜，下单后安排到今天的早午晚餐，自动列出买菜清单。可以自己添加菜谱、照片和做法，管理冰箱食材，随机选菜。薄荷绿配暖黄厨房，画着一只兔子厨师。也叫情侣点菜、家庭菜单、菜谱本。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffe3ae">
+<meta name="description" content="我们家的私房菜单，想吃什么点什么。">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="小厨房">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <main id="view"></main>
+  <nav id="nav" aria-label="主导航"></nav>
+</div>
+<dialog id="sheet" tabindex="-1"></dialog>
+<dialog id="ask"></dialog>
+<div id="toast" role="status"></div>
+<input type="file" id="photo" accept="image/*" hidden>
+<input type="file" id="restore" accept=".json,application/json" hidden>
+<script src="menu.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
