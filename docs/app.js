@@ -650,6 +650,9 @@ const flash = r => { r.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 /* 抖音链接：粘进来就变成一张卡片 */
 const vidCards = () => draft.vids.map((v, i) => `${vidLine(v)}<a class="pill" href="${h(v.u)}" target="_blank" rel="noopener noreferrer">去看</a><button class="round" data-a="viddel" data-id="${i}" aria-label="去掉这个视频">${ICON.x}</button></div>`).join('');
 const paintVids = () => { $('#f-vidlist').innerHTML = vidCards(); $('#f-vid').rows = draft.vids.length ? 1 : 2; $('#f-vid').placeholder = draft.vids.length ? '还有别的视频，也可以粘进来' : '在抖音点分享、复制链接，粘贴到这里'; };
+const autoName = v => { // 认出来的菜名：填上，分类也跟着选好（自己选过分类就不动）
+  const c = guessCat(v); $('#f-name').value = draft.auto = v; if (!draft.d.id && !draft.catSet && S.cats.some(x => x.id === c)) $('#f-cat').value = c; paintShot();
+};
 const takeVid = () => { // 有链接就收下，顺便猜菜名
   const t = $('#f-vid'), text = t.value.trim(), l = text ? readVids(text) : [], tip = $('#vid-tip');
   tip.textContent = text && !l.length ? '没有找到链接。在抖音点“分享”，再点“复制链接”，然后粘贴过来。' : ''; if (!l.length) return;
@@ -657,7 +660,7 @@ const takeVid = () => { // 有链接就收下，顺便猜菜名
   for (const s of l) if (!draft.vids.some(x => x.u === toVid(s).u) && draft.vids.length < 10) draft.vids.push(toVid(s));
   t.value = ''; paintVids(); const mine = draft, v = draft.vids.find(x => x.u === toVid(l[0]).u);
   const show = s => {
-    const n = $('#f-name'), c = namesIn(s); if (c.length && (!n.value.trim() || n.value === draft.auto)) { if (!more || !n.value.trim()) n.value = draft.auto = c[0].name.slice(0, 30); $('#f-names').innerHTML = namePicks(c, n.value); paintShot(); }
+    const n = $('#f-name'), c = namesIn(s); if (c.length && (!n.value.trim() || n.value === draft.auto)) { if (!more || !n.value.trim()) autoName(c[0].name.slice(0, 30)); $('#f-names').innerHTML = namePicks(c, n.value); }
     draft.found = readNotes(s.text); paintFound();
   };
   show(l[0]); lookUp(l[0]).then(s => { if (!s || draft !== mine || !$('#f-name')) return; if (v) Object.assign(v, toVid(s)); paintVids(); show(s); });
@@ -697,7 +700,7 @@ const scanPics = async files => {
 };
 const takeRead = (s, r) => { // 认出来的填进表单：配料加在后面，菜名和做法只在还空着的时候填
   const n = $('#f-name'), f = $('#f-steps'), auto = !n.value.trim() || n.value === draft.auto; s.rows = r.rows.flatMap(t => t.length > 22 ? t.split(/[，。；;！!？?]/) : [t]).map(t => t.trim()).filter(t => t.length > 1 && /[\u4e00-\u9fff]/.test(t)).slice(0, 80);
-  if (auto && r.names[0]) { s.name = n.value = draft.auto = r.names[0].name.slice(0, 30); $('#f-names').innerHTML = namePicks(r.names, n.value); if (!draft.d.id) { const c = guessCat(n.value); if ($('#f-cat').value === draft.d.cat && S.cats.some(x => x.id === c)) $('#f-cat').value = c; } }
+  if (auto && r.names[0]) { autoName(s.name = r.names[0].name.slice(0, 30)); $('#f-names').innerHTML = namePicks(r.names, n.value); }
   for (const [a, q] of r.ing) { const row = putMix(a, q, sideOf(a)); if (row) { row.classList.add('fresh'); s.added.push([a, q]); } else s.dup = true; } paintMix();
   if (r.steps.length && !f.value.trim()) { f.value = r.steps.join('\n'); s.steps = r.steps; }
   paintShot();
@@ -741,7 +744,7 @@ const reopenForm = () => {
     const f = JSON.parse(localStorage.getItem('form')); localStorage.removeItem('form');
     if (f?.n !== 2 || Date.now() - f.at > 864e5 || (f.id && !dish(f.id))) return;
     editSheet(f.id); FORM.forEach((k, i) => { $('#' + k).value = f.v[i]; }); if (!$('#f-cat').value) $('#f-cat').selectedIndex = 0;
-    draft.vids = f.vids; paintVids(); for (const k of [0, 1]) $(`[data-mix="${k}"] .rows`).innerHTML = f.mix.filter(i => i[2] === k).map(i => mixRow(k, i[0], i[1])).join('') || mixRow(k); paintMix();
+    draft.vids = f.vids; draft.catSet = true; paintVids(); for (const k of [0, 1]) $(`[data-mix="${k}"] .rows`).innerHTML = f.mix.filter(i => i[2] === k).map(i => mixRow(k, i[0], i[1])).join('') || mixRow(k); paintMix();
     const r = $('[data-rate=edit]'); r.dataset.v = clamp(f.star, 1, 5); [...r.children].forEach((c, i) => c.classList.toggle('on', i < Math.round(r.dataset.v))); A.lv($(`#f-lv [data-id="${f.lv | 0}"]`));
     if (okPhoto(f.photo)) { draft.photo = f.photo; $('#shot').innerHTML = `<img src="${h(f.photo)}" alt="">`; } else paintShot();
     $('#sheet .body').scrollTop = f.y; toast('接着写上次没存的');
@@ -902,14 +905,14 @@ const A = {
     if (notes && !d.ing.length) d.ing = notes.ing.map(([n, q]) => [n, q, sideOf(n)]); if (notes && !d.steps.length) d.steps = notes.steps;
     save(); closeSheet(); render(); if ($('#share-in')) $('#share-in').value = ''; toast(`${name}存好了`);
   },
-  name: b => { const n = $('#grab-name') || $('#f-name'); n.value = b.dataset.id; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); if ($('#grab-tip')) $('#grab-tip').textContent = grabTip(b.dataset.id); else { draft.auto = b.dataset.id; paintShot(); } },
+  name: b => { const n = $('#grab-name') || $('#f-name'); n.value = b.dataset.id; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); if ($('#grab-tip')) $('#grab-tip').textContent = grabTip(b.dataset.id); else autoName(b.dataset.id); },
   found: () => { const { n } = putNotes(draft.found); paintFound(); toast(`加好了${n ? ` ${n} 样` : ''}，看看有没有多余的`); },
   scan: () => pickShots(null), scannew: () => pickShots(''), scanfor: b => pickShots(b.dataset.id), scanpic: b => b.classList.toggle('big'),
   scanrow: b => { // 点一行认出来的字，加进配料；已经加过的再点一下就去掉
     const s = draft.scan, t = s.rows[b.dataset.id], l = Shot.items(t, true), y = b.getBoundingClientRect().top, add = (l.length ? l : [parseIng(t.slice(0, 40))]).map(([n, q]) => putMix(n, q, sideOf(n))).filter(Boolean); if (!add.length) return toast('这一行的已经有了');
     for (const r of add) r.classList.add('fresh'); b.classList.add('on'); paintMix(); $('#sheet .body').scrollTop += b.getBoundingClientRect().top - y; toast(`加了${add.map(rowName).join('、')}`);
   },
-  unscan: () => { const s = draft.scan, names = new Set(s.added.map(i => i[0])); for (const r of mixRows()) if (r.classList.contains('fresh') && names.has(rowName(r))) A.mixdel(r); const f = $('#f-steps'), n = $('#f-name'); if (s.steps.length && f.value === s.steps.join('\n')) f.value = ''; if (s.name && n.value === s.name && !draft.d.name) { n.value = ''; $('#f-names').innerHTML = ''; } for (const u of s.urls) URL.revokeObjectURL(u); draft.scan = null; paintScan(); paintShot(); },
+  unscan: () => { const s = draft.scan, names = new Set(s.added.map(i => i[0])); for (const r of mixRows()) if (r.classList.contains('fresh') && names.has(rowName(r))) A.mixdel(r); const f = $('#f-steps'), n = $('#f-name'); if (s.steps.length && f.value === s.steps.join('\n')) f.value = ''; if (s.name && n.value === s.name && !draft.d.name) { n.value = ''; $('#f-names').innerHTML = ''; if (!draft.catSet) $('#f-cat').value = draft.d.cat; } for (const u of s.urls) URL.revokeObjectURL(u); draft.scan = null; paintScan(); paintShot(); },
   bulk: () => {
     const t = $('#f-bulk').value, f = readNotes(t), ing = f.ing.length ? f.ing : pickFrom(t); if (!ing.length && !f.steps.length) return toast('没找到配料，检查一下文案');
     const { n, steps } = putNotes({ ing, steps: f.steps }); $('#f-bulk').value = ''; toast(n || steps ? `分好了${n ? ` ${n} 样` : ''}${steps ? `，还有 ${steps} 步做法` : ''}，看看有没有多余的` : '这些都已经有了');
@@ -1040,7 +1043,7 @@ document.addEventListener('keydown', e => { // 回车跳到下一格，最后一
   const next = r.nextElementSibling; next ? next.querySelector('.n').focus() : A.mixadd(r.parentElement.nextElementSibling);
 });
 document.addEventListener('change', e => {
-  const t = e.target; if (t.dataset.pick && picked) { t.checked ? picked.add(t.dataset.pick) : picked.delete(t.dataset.pick); $('.bar').innerHTML = barHtml(); } if (t.id === 'f-vid') takeVid(); if (t.id === 'f-cat') paintShot(); if (t.matches('.mixrow .n')) { tidyRow(t.closest('.mixrow')); paintMix(); }
+  const t = e.target; if (t.dataset.pick && picked) { t.checked ? picked.add(t.dataset.pick) : picked.delete(t.dataset.pick); $('.bar').innerHTML = barHtml(); } if (t.id === 'f-vid') takeVid(); if (t.id === 'f-cat') { draft.catSet = true; paintShot(); } if (t.matches('.mixrow .n')) { tidyRow(t.closest('.mixrow')); paintMix(); }
   if (t.dataset.buy) { if (t.checked) S.bought[t.dataset.buy] = day(); else delete S.bought[t.dataset.buy]; save(); render(); }
   if (t.dataset.catname) { const c = S.cats.find(c => c.id === t.dataset.catname); c.name = t.value.trim() || c.name; t.value = c.name; save(); render(); }
 });
