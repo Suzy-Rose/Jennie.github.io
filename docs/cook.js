@@ -78,12 +78,17 @@ const parseShare = text => {
   title = title.replace(/#\s*[^\s#]+/g, ' ').replace(/长按复制.*$|复制此链接.*$|\.{2,}|…+/g, ' ').replace(/\s+/g, ' ').trim();
   return { url, by: by.trim().slice(0, 20), title: (title || tags[0] || '').slice(0, 80), tags };
 };
-// 从视频标题里猜菜名：先对已知的菜，再找“菜名 + 的做法”这类说法，最后取第一句
+// 从视频标题里猜菜名：先看话题里有没有菜名，再对已知的菜，再找“菜名 + 的做法”这类说法，最后取第一句，去掉后面夸它的话
+const VAGUE = /美食|做[菜饭法]|下[饭酒]|家常(?:菜|味|$)|教程|日常|快手|懒人|新手|[减低]脂|减肥|[早午晚三]餐|夜宵|宵夜|年夜饭|一人食|便当|盒饭|[菜食]谱|食材|厨|[好小]吃|吃[货播]|怎么|什么|[宴硬川湘粤鲁素荤凉热北]菜$|热门|抖音|推荐|分享|记录|生活|挑战|视频|炸锅|电饭|高压锅|烤箱|微波炉|平底锅|技巧|同款/;
+const DISHY = /[肉鱼虾鸡鸭鹅牛羊兔蛙鳝鱿烫排骨片丝丁块蛋面粉饭粥汤羹饼饺包卷豆菜茄椒瓜菇笋藕煲锅翅爪腿蹄肚肠腐蟹螺贝]$/;
 const guessName = (s, known) => {
-  const all = s.title + ' ' + s.tags.join(' '), hit = known.filter(n => all.includes(n)).sort((a, b) => b.length - a.length)[0]; if (hit) return hit;
-  const tag = s.tags.find(t => t.length >= 2 && t.length <= 8 && /[肉鱼虾鸡鸭牛羊排蛋面饭粥汤饼豆菜茄瓜菇煲锅翅爪腐粉丝]$/.test(t) && !/美食|做菜|下饭|家常|教程|日常/.test(t)); if (tag) return tag;
+  const all = s.title + ' ' + s.tags.join(' '), hit = known.filter(n => all.includes(n)).sort((a, b) => b.length - a.length)[0];
+  const tag = s.tags.filter(t => t.length > 1 && t.length <= 8 && !VAGUE.test(t) && !FOODS.some(f => f.split(' ')[0] === t) && (DISHY.test(t) || (t.length > 2 && s.title.includes(t)))).sort((a, b) => s.title.includes(b) - s.title.includes(a) || b.length - a.length)[0];
+  if (hit && !(tag && tag.startsWith(hit))) return hit;
+  if (tag) return tag;
   const m = s.title.match(/([\u4e00-\u9fff]{2,8}?)(?:的?(?:家常)?(?:做法|教程)|这样做|这么做|怎么做)/); if (m) return m[1].replace(/^(?:教你做?|今天做|一道|一锅|一碗)/, '');
-  return (s.title.split(/[，,。！!？?～~ ]/)[0] || '').slice(0, 12);
+  const one = s.title.split(/[，,。！!？?～~ ]/)[0] || '';
+  return (one.match(/^.{2,}?(?=又.{1,2}又|外[酥焦]|肥而不|超级?|太(?!阳)|真的|特别|好吃|香[到得]|比(?!萨)|鲜(?:香(?!菇)|嫩)|软糯|[嫩爽]滑|入味|开胃|下饭)/) || [one])[0].slice(0, 12);
 };
 const guessCat = n => [[/拌|凉/, 'cold'], [/煲|砂锅/, 'pot'], [/粥/, 'congee'], [/奶茶|甜|羹|糖水|蛋糕|布丁/, 'sweet'], [/卤/, 'braise'], [/蒸/, 'steam'], [/面$|焖面|粉$|饺|馄饨|饼/, 'noodle'], [/饭$/, 'staple'], [/炖|汤|红烧|焖/, 'stew'], [/炸|串/, 'snack']].find(([r]) => r.test(n))?.[1] || 'stir';
 
