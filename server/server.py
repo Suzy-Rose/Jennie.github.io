@@ -18,10 +18,14 @@ import shutil
 import sys
 import threading
 import time
+from html import unescape
+from http.client import HTTPException
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
-from urllib.parse import parse_qs, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(os.path.dirname(HERE), 'docs')
@@ -270,6 +274,107 @@ def image_type(b):
     return None
 
 
+# —— 打开抖音的分享链接，读完整的标题。分享文字常常只有前半句，菜名和配料在后面 ——
+SHARE = {'v.douyin.com', 'www.douyin.com', 'm.douyin.com', 'www.iesdouyin.com'}
+PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+VIDEO = re.compile(r'/(video|note|slides)/(\d{8,25})|[?&](?:modal_id|aweme_id|vid)=(\d{8,25})')
+
+
+class Stay(HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None  # 跳转自己来跟，只许去上面那几个网站
+
+
+OPENER = build_opener(Stay)
+
+
+def open_page(url, end):
+    """返回 (网页内容, 要跳去的网址)，两个里有一个是空的。"""
+    u = urlsplit(url)
+    if u.scheme not in ('http', 'https') or u.hostname not in SHARE:
+        raise Bad('link')
+    left = end - time.time()
+    if left <= 0:
+        raise TimeoutError
+    url = 'https://' + u.hostname + (u.path or '/') + ('?' + u.query if u.query else '')
+    try:
+        with OPENER.open(Request(url, headers={'User-Agent': PHONE, 'Accept': 'text/html', 'Accept-Language': 'zh-CN,zh;q=0.9'}), timeout=left) as r:
+            return r.read(4 << 20).decode('utf-8', 'replace'), ''
+    except HTTPError as e:
+        with e:
+            if e.code in (301, 302, 303, 307, 308) and e.headers.get('Location'):
+                return '', urljoin(url, e.headers['Location'])
+        return '', ''
+
+
+def find_item(x):
+    """网页里带的数据一层套一层，位置还会变；找第一个既有 desc 又有作者的。"""
+    todo, n = [x], 0
+    while todo and n < 50000:
+        x, n = todo.pop(0), n + 1
+        if isinstance(x, dict):
+            if isinstance(x.get('desc'), str) and x['desc'] and isinstance(x.get('author') or x.get('authorInfo'), dict):
+                return x
+            x = list(x.values())
+        if isinstance(x, list):
+            todo += [v for v in x if isinstance(v, (dict, list))]
+    return None
+
+
+def read_page(page):
+    for mark, plain in (('window._ROUTER_DATA', True), ('id="RENDER_DATA"', False)):
+        at = page.find(mark)
+        start = page.find('{' if plain else '>', at) if at >= 0 else -1
+        if start < 0:
+            continue
+        try:
+            data = json.JSONDecoder().raw_decode(page[start:])[0] if plain else json.loads(unquote(page[start + 1:page.index('<', start)]))
+        except (ValueError, RecursionError):
+            continue
+        item = find_item(data)
+        if item:
+            return {'title': item['desc'][:3000], 'by': str((item.get('author') or item.get('authorInfo')).get('nickname') or '')[:40]}
+    m = re.search(r'<title[^>]*>([^<]{4,3000})</title>', page)
+    title = re.sub(r'\s*-\s*抖音\s*$', '', unescape(m.group(1))).strip() if m else ''
+    return {'title': title, 'by': ''} if len(title) > 3 and not title.startswith('抖音') and '验证' not in title else {}
+
+
+def share_info(url):
+    """分享链接 → {'title': 完整标题, 'by': 作者}；读不到就是空的，手机那边照样能用。"""
+    end, tried = time.time() + 9, False
+    for _ in range(6):
+        m = VIDEO.search(url)
+        if m and not tried:
+            url, tried = 'https://www.iesdouyin.com/share/%s/%s/' % (m.group(1) or 'video', m.group(2) or m.group(3)), True
+        page, url = open_page(url, end)
+        if not url:
+            return read_page(page)
+    return {}
+
+
+class Links:
+    """问过的记一会儿；同时最多开两个，免得把抖音惹烦了。"""
+    def __init__(self):
+        self.lock, self.busy, self.seen = threading.Lock(), threading.BoundedSemaphore(2), {}
+
+    def get(self, url):
+        with self.lock:
+            hit = self.seen.get(url)
+        if hit and time.time() - hit[0] < (DAY if hit[1] else 60):
+            return hit[1]
+        if not self.busy.acquire(timeout=10):
+            return {}
+        try:
+            info = share_info(url)
+        except (OSError, HTTPException, ValueError, Bad):  # 连不上、超时、网页看不懂、跳去了别的网站
+            info = {}
+        finally:
+            self.busy.release()
+        with self.lock:
+            self.seen = dict(list(self.seen.items())[-200:], **{url: (time.time(), info)})
+        return info
+
+
 class Guard:
     """输错口令的次数限制：同一个地址 10 分钟内最多错 10 次。"""
     def __init__(self):
@@ -410,6 +515,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(204) if doc['rev'] == int(rev) else self.send(200, doc)
         if path in ('patch', 'init') and m == 'POST':
             return self.send(200, {'rev': getattr(STORE, path)(self.json())})
+        if path == 'link' and m == 'GET':
+            url = query.get('u', [''])[0][:600]
+            if not re.match(r'https?://(?:%s)/' % '|'.join(map(re.escape, SHARE)), url):
+                raise Bad('link')
+            return self.send(200, LINKS.get(url))
         if path.startswith('photo/'):
             i = path[6:]
             check_id(i)
@@ -458,7 +568,7 @@ if __name__ == '__main__':
         sys.exit('口令是空的，请在 %s 里写一个' % os.path.join(DATA, 'password.txt'))
     # 换口令后，以前登录过的手机都要重新输入
     TOKEN = hmac.new(private('secret.txt', lambda: secrets.token_hex(32)).encode(), PASSWORD.encode(), hashlib.sha256).hexdigest()
-    VERSION, STORE, GUARD = web_version(), Store(), Guard()
+    VERSION, STORE, GUARD, LINKS = web_version(), Store(), Guard(), Links()
     srv = Server((HOST, PORT), Handler)
     print('小厨房已启动，端口 %d，数据在 %s' % (PORT, DATA), flush=True)
     try:

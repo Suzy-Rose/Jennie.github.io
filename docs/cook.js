@@ -74,21 +74,30 @@ const parseShare = text => {
     if (/的(?:图文)?作品$/.test(box[1]) || /看看/.test(before.split('【')[0])) { by = box[1].replace(/的(?:图文)?作品$/, ''); title = after; }
     else { const p = box[1].split(/\s+[-|]\s+/); title = p[0]; by = p.length > 1 && !/小红书/.test(p[1]) ? p[1] : ''; }
   } else title = before.replace(/^[\s\d.:/a-zA-Z@]*(?=[\u4e00-\u9fff#])/, '').replace(/.*复制打开抖音[，,]?\s*(?:看看)?/, '');
-  const tags = [...title.matchAll(/#\s*([^\s#]+)/g)].map(m => m[1]);
-  title = title.replace(/#\s*[^\s#]+/g, ' ').replace(/长按复制.*$|复制此链接.*$|\.{2,}|…+/g, ' ').replace(/\s+/g, ' ').trim();
-  return { url, by: by.trim().slice(0, 20), title: (title || tags[0] || '').slice(0, 80), tags };
+  return { url, by: by.trim().slice(0, 20), ...readTitle(title) };
 };
-// 从视频标题里猜菜名：先看话题里有没有菜名，再对已知的菜，再找“菜名 + 的做法”这类说法，最后取第一句，去掉后面夸它的话
-const VAGUE = /美食|做[菜饭法]|下[饭酒]|家常(?:菜|味|$)|教程|日常|快手|懒人|新手|[减低]脂|减肥|[早午晚三]餐|夜宵|宵夜|年夜饭|一人食|便当|盒饭|[菜食]谱|食材|厨|[好小]吃|吃[货播]|怎么|什么|[宴硬川湘粤鲁素荤凉热北]菜$|热门|抖音|推荐|分享|记录|生活|挑战|视频|炸锅|电饭|高压锅|烤箱|微波炉|平底锅|技巧|同款/;
-const DISHY = /[肉鱼虾鸡鸭鹅牛羊兔蛙鳝鱿烫排骨片丝丁块蛋面粉饭粥汤羹饼饺包卷豆菜茄椒瓜菇笋藕煲锅翅爪腿蹄肚肠腐蟹螺贝]$/;
-const guessName = (s, known) => {
-  const all = s.title + ' ' + s.tags.join(' '), hit = known.filter(n => all.includes(n)).sort((a, b) => b.length - a.length)[0];
-  const tag = s.tags.filter(t => t.length > 1 && t.length <= 8 && !VAGUE.test(t) && !FOODS.some(f => f.split(' ')[0] === t) && (DISHY.test(t) || (t.length > 2 && s.title.includes(t)))).sort((a, b) => s.title.includes(b) - s.title.includes(a) || b.length - a.length)[0];
-  if (hit && !(tag && tag.startsWith(hit))) return hit;
-  if (tag) return tag;
-  const m = s.title.match(/([\u4e00-\u9fff]{2,8}?)(?:的?(?:家常)?(?:做法|教程)|这样做|这么做|怎么做)/); if (m) return m[1].replace(/^(?:教你做?|今天做|一道|一锅|一碗)/, '');
-  const one = s.title.split(/[，,。！!？?～~ ]/)[0] || '';
-  return (one.match(/^.{2,}?(?=又.{1,2}又|外[酥焦]|肥而不|超级?|太(?!阳)|真的|特别|好吃|香[到得]|比(?!萨)|鲜(?:香(?!菇)|嫩)|软糯|[嫩爽]滑|入味|开胃|下饭)/) || [one])[0].slice(0, 12);
+// 视频的文案 → { text 全文（去掉话题）, title 放在卡片上的一行, tags 话题 }
+const readTitle = all => {
+  const tags = [...all.matchAll(/#\s*([^\s#]+)/g)].map(m => m[1]), text = all.replace(/#\s*[^\s#]+/g, ' ').replace(/长按复制.*$|复制此链接.*$|\.{2,}|…+/g, ' ').trim();
+  return { text: text.slice(0, 3000), title: (text.replace(/\s+/g, ' ') || tags[0] || '').slice(0, 80), tags };
+};
+// 文案里的步骤：“1. … 2. …”“①…②…”“第一步…”，要从一开始、一个接一个才算
+const pickSteps = text => {
+  const out = [], n = m => m[1] ? CN[m[1]] || +m[1] : m[2].charCodeAt(0) - 0x245f; let from = -1;
+  const l = [...text.matchAll(/(?:^|[\n\s。；;，,：:！!])第?(\d{1,2}|[一二三四五六七八九十])(?:步[\s:：、.，,]*|[.、．)）:：]\s*(?!\d))|([①-⑳])\s*/g)];
+  for (const m of l) { // 配料也可能编了号，所以看到新的“1”就重新开始，留最后那一串
+    if (n(m) === 1) { out.length = 0; from = 0; } if (n(m) !== out.length + 1 || from < 0) continue;
+    if (out.length) out.at(-1).end = m.index; out.push({ at: m.index + m[0].length, end: text.length });
+  }
+  const steps = out.map(o => text.slice(o.at, o.end).replace(/\s+/g, ' ').replace(/[；;，,。\s]+$/, '').trim()).filter(t => t.length > 1).map(t => t.slice(0, 200));
+  return steps.filter(t => t.length <= 14 && new RegExp(`${AMOUNT}$`).test(t)).length * 2 > steps.length ? [] : steps; // 编了号的配料不是步骤
+};
+// 整段文案 → { ing 配料, steps 步骤 }；配料至少有两样写了用量才算数
+const readNotes = text => {
+  const steps = pickSteps(text), how = text.search(/(?:做法|步骤|制作(?:方法|过程|流程)?|教程)\s*[:：\n]/), first = steps.length ? text.indexOf(steps[0].slice(0, 6)) : -1;
+  const to = [how, first].filter(i => i > 4).sort((a, b) => a - b)[0] ?? text.length, from = text.slice(0, to).search(/(?:食材|配料|用料|材料|主料|准备)[^\n:：]{0,6}[:：\n]/);
+  const ing = pickFrom(text.slice(Math.max(0, from), to).replace(/(?:食材|配料|用料|材料|主料|辅料|调料|准备|腌料|料汁|酱汁)[^\n:：]{0,6}[:：]/g, '，'));
+  return { ing: ing.filter(i => i[1]).length > 1 ? ing.slice(0, 40) : [], steps };
 };
 const guessCat = n => [[/拌|凉/, 'cold'], [/煲|砂锅/, 'pot'], [/粥/, 'congee'], [/奶茶|甜|羹|糖水|蛋糕|布丁/, 'sweet'], [/卤/, 'braise'], [/蒸/, 'steam'], [/面$|焖面|粉$|饺|馄饨|饼/, 'noodle'], [/饭$/, 'staple'], [/炖|汤|红烧|焖/, 'stew'], [/炸|串/, 'snack']].find(([r]) => r.test(n))?.[1] || 'stir';
 
@@ -109,4 +118,4 @@ const DOSE = [
 ];
 const dose = (i, grams, taste) => DOSE[i][2].map(([n, q, u, salty]) => { const x = q * grams / 500 * (salty ? taste : 1); return [n, (/片|瓣/.test(u) ? Math.ceil(x) : tidy(x)) + u]; });
 const SALTY = /^(盐|生抽|酱油|味极鲜|蚝油|.*豆瓣酱|甜面酱|黄豆酱|豆豉|蒸鱼豉油)$/;
-if (typeof module !== 'undefined') module.exports = { hint, scaleQty, stepQty, sideOf, startQty, pickFrom, FOODS, SIDES, parseIng, pickIngs, parseShare, guessName, guessCat, usedIn, timesIn, dose, DOSE };
+if (typeof module !== 'undefined') module.exports = { hint, scaleQty, stepQty, sideOf, startQty, pickFrom, pickSteps, readNotes, FOODS, SIDES, parseIng, pickIngs, parseShare, readTitle, guessCat, usedIn, timesIn, dose, DOSE };
