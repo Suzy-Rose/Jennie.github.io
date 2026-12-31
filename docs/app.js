@@ -407,7 +407,7 @@ const vidLine = (v, wait) => `<div class="vid"><i class="play">${ICON.play}</i><
 const notesText = n => [n.ing.length && `${n.ing.length} 样配料`, n.steps.length && `${n.steps.length} 步做法`].filter(Boolean).join('、');
 let grabbed = null; // { s 分享内容, list 像菜名的, auto 自动填的菜名, notes 文案里写的配料和步骤, wait 还在问服务器 }
 const grabSheet = text => {
-  const s = parseShare(text), take = s => { const list = namesIn(s); return { s, list, auto: (list[0]?.name || '').slice(0, 30), notes: readNotes(s.text) }; }, mine = grabbed = take(s);
+  const s = parseShare(text), take = s => { const list = namesIn(s); return { s, list, auto: (list[0]?.name || '').slice(0, 30), notes: Shot.notes(s.text, list) }; }, mine = grabbed = take(s);
   if (!s.url && !mine.auto) return toast('先把抖音的分享内容粘贴进来');
   sheet('存成想学的菜', `<div id="grab-vid"></div><label class="f">菜名<input id="grab-name" maxlength="30" value="${h(mine.auto)}" placeholder="写一下菜名"></label><div id="grab-picks"></div><label class="check" id="grab-notes" hidden><input type="checkbox" checked><span></span></label><p class="sub" id="grab-tip" style="margin-top:8px"></p>`, '<button class="pill full" data-a="grab!">存下来</button>');
   const more = lookUp(s); mine.wait = ONLINE && !!s.url; paintGrab();
@@ -417,13 +417,17 @@ const grabSheet = text => {
   });
 };
 const paintGrab = () => {
-  const { s, list, notes, wait } = grabbed, now = $('#grab-name').value.trim(), box = $('#grab-notes'), t = notesText(notes);
+  const { s, list, notes, wait } = grabbed, now = $('#grab-name').value.trim(), box = $('#grab-notes'), t = notesText(notes), way = notesWay(now, notes);
   $('#grab-vid').innerHTML = s.url ? vidLine(toVid(s), wait) + '</div>' : '<p class="sub">没有找到视频链接，只存菜名。</p>';
-  $('#grab-picks').innerHTML = namePicks(list, now); $('#grab-tip').textContent = grabTip(now);
-  box.hidden = !t; box.lastElementChild.innerHTML = `文案里写了 ${t}，一起记上<small>${h(notes.ing.slice(0, 6).map(i => i[0]).join('、'))}${notes.ing.length > 6 ? '等' : ''}</small>`;
+  $('#grab-picks').innerHTML = namePicks(list, now); $('#grab-tip').textContent = grabTip(now, t && way);
+  box.hidden = !t; if (grabbed.key !== way + t) { grabbed.key = way + t; box.firstElementChild.checked = way === 'add' || way === 'pick' && notes.ing.filter(i => i[1]).length > 2 && notes.ing.some(i => !sideOf(i[0])); }
+  box.lastElementChild.innerHTML = `${{ add: `文案里写了 ${t}，一起记上`, pick: `照视频的来，文案里写了 ${t}`, swap: `换成文案里写的 ${t}` }[way]}<small>${h(notes.ing.slice(0, 6).map(i => i[0]).join('、'))}${notes.ing.length > 6 ? '等' : ''}</small>`;
 };
 const libByName = n => [...LIB.values()].find(d => d.name === n);
-const grabTip = n => !n ? '没认出菜名，照着视频写一下就行。' : S.dishes.some(d => d.name === n) ? '菜单里已经有这道菜，视频会挂到它下面。' : libByName(n) ? '正好有这道菜的用量，会一起加进菜单。' : '先存下来，之后边看视频边记配料。';
+// 文案里的配料怎么用。add：直接记上；pick：这里也有现成的做法，两份选一份；swap：菜单里这道菜已经写过了，勾了才换
+const notesWay = (n, notes) => { const d = S.dishes.find(d => d.name === n); return d ? d.ing.length && notes.ing.length || d.steps.length && notes.steps.length ? 'swap' : 'add' : libByName(n) ? 'pick' : 'add'; };
+const grabTip = (n, way) => !n ? '没认出菜名，照着视频写一下就行。' : S.dishes.some(d => d.name === n) ? `菜单里已经有这道菜，视频会挂到它下面。${way === 'swap' ? '配料和做法先不动，想换才勾。' : ''}`
+  : libByName(n) ? way ? '这道菜正好也有现成的用量，不勾就用现成的。' : '正好有这道菜的用量，会一起加进菜单。' : way ? '先存下来，之后还可以改。' : '先存下来，之后边看视频边记配料。';
 
 const mePage = () => {
   const done = S.orders.filter(o => o.status >= 2), top = S.dishes.filter(d => d.sold).sort((a, b) => b.sold - a.sold).slice(0, 3), best = S.dishes.filter(scoreOf).sort((a, b) => scoreOf(b).v - scoreOf(a).v || scoreOf(b).n - scoreOf(a).n).slice(0, 3);
@@ -660,8 +664,8 @@ const takeVid = () => { // 有链接就收下，顺便猜菜名
   for (const s of l) if (!draft.vids.some(x => x.u === toVid(s).u) && draft.vids.length < 10) draft.vids.push(toVid(s));
   t.value = ''; paintVids(); const mine = draft, v = draft.vids.find(x => x.u === toVid(l[0]).u);
   const show = s => {
-    const n = $('#f-name'), c = namesIn(s); if (c.length && (!n.value.trim() || n.value === draft.auto)) { if (!more || !n.value.trim()) autoName(c[0].name.slice(0, 30)); $('#f-names').innerHTML = namePicks(c, n.value); }
-    draft.found = readNotes(s.text); paintFound();
+    const n = $('#f-name'), c = namesIn(s); draft.found = Shot.notes(s.text, c); if (c.length && (!n.value.trim() || n.value === draft.auto)) { if (!more || !n.value.trim()) autoName(c[0].name.slice(0, 30)); $('#f-names').innerHTML = namePicks(c, n.value); }
+    paintFound();
   };
   show(l[0]); lookUp(l[0]).then(s => { if (!s || draft !== mine || !$('#f-name')) return; if (v) Object.assign(v, toVid(s)); paintVids(); show(s); });
 };
@@ -902,10 +906,10 @@ const A = {
       S.dishes.push(d); S.gone = S.gone.filter(g => g !== id);
     }
     if (v && !d.vids.some(x => x.u === v.u)) d.vids = [...d.vids, v].slice(-10);
-    if (notes && !d.ing.length) d.ing = notes.ing.map(([n, q]) => [n, q, sideOf(n)]); if (notes && !d.steps.length) d.steps = notes.steps;
+    if (notes?.ing.length) d.ing = notes.ing.map(([n, q]) => [n, q, sideOf(n)]); if (notes?.steps.length) d.steps = notes.steps;
     save(); closeSheet(); render(); if ($('#share-in')) $('#share-in').value = ''; toast(`${name}存好了`);
   },
-  name: b => { const n = $('#grab-name') || $('#f-name'); n.value = b.dataset.id; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); if ($('#grab-tip')) $('#grab-tip').textContent = grabTip(b.dataset.id); else autoName(b.dataset.id); },
+  name: b => { const n = $('#grab-name') || $('#f-name'); n.value = b.dataset.id; for (const x of b.parentElement.children) x.classList.toggle('on', x === b); if ($('#grab-tip')) paintGrab(); else autoName(b.dataset.id); },
   found: () => { const { n } = putNotes(draft.found); paintFound(); toast(`加好了${n ? ` ${n} 样` : ''}，看看有没有多余的`); },
   scan: () => pickShots(null), scannew: () => pickShots(''), scanfor: b => pickShots(b.dataset.id), scanpic: b => b.classList.toggle('big'),
   scanrow: b => { // 点一行认出来的字，加进配料；已经加过的再点一下就去掉
@@ -914,7 +918,7 @@ const A = {
   },
   unscan: () => { const s = draft.scan, names = new Set(s.added.map(i => i[0])); for (const r of mixRows()) if (r.classList.contains('fresh') && names.has(rowName(r))) A.mixdel(r); const f = $('#f-steps'), n = $('#f-name'); if (s.steps.length && f.value === s.steps.join('\n')) f.value = ''; if (s.name && n.value === s.name && !draft.d.name) { n.value = ''; $('#f-names').innerHTML = ''; if (!draft.catSet) $('#f-cat').value = draft.d.cat; } for (const u of s.urls) URL.revokeObjectURL(u); draft.scan = null; paintScan(); paintShot(); },
   bulk: () => {
-    const t = $('#f-bulk').value, f = readNotes(t), ing = f.ing.length ? f.ing : pickFrom(t); if (!ing.length && !f.steps.length) return toast('没找到配料，检查一下文案');
+    const t = $('#f-bulk').value, f = Shot.notes(t), list = f.ing.length ? f.ing : Shot.items(Shot.mend(t), true), ing = list.length ? list : pickFrom(t); if (!ing.length && !f.steps.length) return toast('没找到配料，检查一下文案');
     const { n, steps } = putNotes({ ing, steps: f.steps }); $('#f-bulk').value = ''; toast(n || steps ? `分好了${n ? ` ${n} 样` : ''}${steps ? `，还有 ${steps} 步做法` : ''}，看看有没有多余的` : '这些都已经有了');
   },
   quick: b => { // 点一下加上，没改过用量的话再点一下就去掉

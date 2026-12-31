@@ -99,7 +99,7 @@ summary{cursor:pointer}
 .track{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:10px 0 6px;font-size:13px;color:var(--soft);text-align:center}
 .track li::before{content:"";display:block;height:4px;background:var(--line);margin-bottom:5px}.track .on{color:var(--deep)}.track .on::before{background:var(--red)}
 .check{display:flex;gap:12px;align-items:center;min-height:46px;border-bottom:1px dotted var(--edge);cursor:pointer}
-.check input{width:21px;height:21px;accent-color:var(--red);flex:none}.check span{flex:1}.check small{color:var(--soft);font-size:14px}
+.check input{width:21px;height:21px;accent-color:var(--red);flex:none}.check span{flex:1}.check small{color:var(--soft);font-size:14px}#grab-notes{padding:8px 0}#grab-notes small{display:block;margin-top:2px}
 .check:not(#d-fix):not(#grab-notes):not(.keep):has(:checked) span{text-decoration:line-through;color:var(--soft)}
 .chips{display:flex;gap:8px;flex-wrap:wrap}.chips button,.chips span{min-height:40px;padding:0 14px;border-radius:4px;background:#fbf5e6;border:1px solid #d9c9a5;font-size:15px;display:inline-flex;align-items:center}
 .chips .on,.page>.chips .on,.picks .on{background:#3a322b;border-color:#3a322b;color:#fbefd6}

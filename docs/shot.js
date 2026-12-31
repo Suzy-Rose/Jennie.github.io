@@ -12,13 +12,13 @@ const Shot = (() => {
   const edible = t => t.k === 'M' || EAT.has(t.w) || !NOT.test(t.w) && t.k !== 'F' && sideOf(t.w) === 1, SMALL = new Set('丝 片 丁 块 条 段 末 圆 粒 泥 茸 蓉 花 仔 件 干 松 粉 汁 肉 皮 叶 头 根 籽 粒 碎 瓣 卷'.split(' '));
   const food = n => { const c = DishName.cut(n); return !!n && (sideOf(n) === 1 && !NOT.test(n) || c.some(edible)); };
   const LEAD = /^(?:准备好?|加入|放入|倒入|撒入?|淋入?|调入|磕入|打入|舀入?|切(?![面片])|备好?|取|买|需要?|还有|另外|另加|再?来|再?加|放|倒|用|再|然后|最后|接着|先|约|大约|各|共|一共|和(?!牛)|与|及|以及|的)+/;
-  const TAIL = /(?:上色|提鲜|增香|增鲜|调味|去腥.*|去味|去膻|腌制.*|备用.*|切(?:片|丝|段|块|丁|末|碎|条|滚刀块|小.*|大.*|好|成.*).*|洗净.*|清洗.*|打散.*|拍碎.*|拍扁.*|剁碎.*|剁成.*|焯水.*|泡发.*|解冻.*|即可.*|左右|等等?|少放|多放|按.*口味.*|根据.*|看个人.*|依.*而定|[约各共]|大约)$/;
-  const BADQ = /^\s*(?:小时|钟头?|人(?!参)|月|星期|多?小时|步|视频|作品|粉丝|赞|方法|技巧|窍门|秘诀|关键|问题|原因|动作|菜|部分|阶段|次|遍|就|都|也|不|左右的时间)/, NO = /不用|不加|不放|不要|没有|无需|别放|不需/;
+  const TAIL = /(?:上色|提鲜|增香|增鲜|调味|去腥.*|去味|去膻|腌制.*|备用.*|切(?:片|丝|段|块|丁|末|碎|条|滚刀块|小.*|大.*|好|成.*).*|洗净.*|清洗.*|打散.*|拍碎.*|拍扁.*|剁碎.*|剁成.*|焯水.*|泡发.*|解冻.*|即可.*|左右|等等?|少放|多放|按.*口味.*|看口味.*|随意|按需.*|根据.*|看个人.*|依.*而定|[约各共]|大约)$/;
+  const BADQ = /^\s*(?:小时|钟头?|人(?!参)|月|星期|多?小时|步|视频|作品|赞|方法|技巧|窍门|秘诀|关键|问题|原因|动作|菜(?![心花籽头叶苔薹干脯椒油])|部分|阶段|次|遍|就|都|也|不|左右的时间)/, NO = /不用|不加|不放|不要|没有|无需|别放|不需/;
 
   // 认字时常见的混淆，只在数字旁边改：5OOg → 500g，l勺 → 1勺，2匀 → 2勺，5009 → 500g
   const mend = t => t.replace(/[！-～]/g, c => /[０-９Ａ-Ｚａ-ｚ／．～％]/.test(c) ? String.fromCharCode(c.charCodeAt(0) - 0xfee0) : c).replace(/(^|[^\da-zA-Z])[lI|](?=\d|[oO]\d?\s*[gG克mM]|\s*(?:g|G|克|ml|mL|ML|毫升|kg|KG)(?![a-zA-Z]))/g, '$11').replace(/(\d)[oO○〇](?=[\doO○〇gG克mM])/g, '$10').replace(/(\d)[oO○〇](?=[\doO○〇gG克mM])/g, '$10').replace(/(^|[^\da-zA-Z])[lI|](?=\s*(?:大|小)?(?:勺|个|根|颗|块|片|斤|包|盒|棵|只|条|瓣|头|碗|把|汤匙|茶匙))/g, '$11')
     .replace(/([\d一二两三四五六七八九十半大小])[匀匁](?!称|速)/g, '$1勺').replace(/([\u4e00-\u9fff]\s*\d{1,3}0)9(?=$|[\s，,、。；;])/g, '$1g').replace(/½/g, '半').replace(/(^|[^\d])1\/2(?=\s*[\u4e00-\u9fff])/g, '$1半');
-  const unit = q => q.replace(/^[约各\s]+/, '').replace(/(\d)\s*(?:kg|KG|Kg)(?![a-zA-Z])/g, '$1千克').replace(/(\d)\s*(?:ml|mL|ML|Ml)(?![a-zA-Z])/g, '$1毫升').replace(/(\d)\s*(?:g|G)(?![a-zA-Z])/g, '$1克').replace(/汤匙/g, '大勺').replace(/茶匙/g, '小勺').replace(/\s+/g, '');
+  const unit = q => q.replace(/^[约各\s]+/, '').replace(/(\d)\s*(?:kg|KG|Kg)(?![a-zA-Z])/g, '$1千克').replace(/(\d)\s*(?:ml|mL|ML|Ml)(?![a-zA-Z])/g, '$1毫升').replace(/(\d)\s*(?:g|G)(?![a-zA-Z])/g, '$1克').replace(/汤匙/g, '大勺').replace(/茶匙/g, '小勺').replace(/\s+/g, '').replace(/^(?:.*[十百千].+|[一两二三四五六七八九](?:克|毫升).*)$/, t => t.length > 2 || /克/.test(t) ? arab(t) : t);
 
   // [{ chars, sure, x, y, w, h }] → 一行一行的文字。左右两列的“名字 用量”并到一起；一句话被屏幕折成几行的，接回去
   const words = o => { // 图标常被认成一个没把握的怪字，头尾的去掉；整行都没把握就不要
@@ -51,7 +51,7 @@ const Shot = (() => {
 
   // 收拾名字：去掉动词、处理方法和标点
   const trim = s => { let n = s, p; do { p = n; n = n.replace(/^[^\u4e00-\u9fffa-zA-Z]+|[：:.\s·、,，;；*×xX+＋=~\-—]+$/g, '').replace(LEAD, '').replace(TAIL, ''); } while (n !== p); return n; };
-  const pure = n => { const c = DishName.cut(n); return c.some(edible) && c.every((t, i) => edible(t) || SMALL.has(t.w) || /^[小大干鲜生熟老嫩白黑红青绿黄紫甜香冻净去温热冷凉水玉]$/.test(t.w)); };
+  const pure = n => { if (n.length > 1 && !NOT.test(n) && SIDE.exec(n)?.[0] === n) return true; const c = DishName.cut(n); return c.some(edible) && c.every((t, i) => edible(t) || SMALL.has(t.w) || /^[小大干鲜生熟老嫩白黑红青绿黄紫甜香冻净去温热冷凉水玉]$/.test(t.w)); };
   const SAY = /[的了是会把就都也很到给让它你我他这那吗呢吧啊]/;
   const near = (s, end) => { // 紧挨着用量的那个配料：“准备五花肉”400克 → 五花肉；2勺“生抽上色” → 生抽
     const c = DishName.cut(s), ok = t => edible(t) || SMALL.has(t.w); let a, b;
@@ -60,8 +60,10 @@ const Shot = (() => {
     const l = c.slice(a, b); return l.some(edible) ? l.map(t => t.w).join('') : '';
   };
   const BRAND = /^(?:蒸鱼豉油|拌[饭面]酱|炸酱|炖肉料|腌肉料|烧烤[料酱]|烧汁|卤[料水汁]包?|炒鸡酱|辣鲜露|炖肉粉|食用[盐碱]|小苏打|泡打粉|浓汤宝|皮冻)$/;
+  // 平时算一道菜或小吃，写了用量就是食材：汤圆 10个、萝卜干 1包。“一碗馄饨”说的还是吃的
+  const HALF = /^(?:速冻|手工|即食)?(?:水饺|饺子|汤圆|馄饨|抄手|手抓饼|方便面|泡面|红豆沙|绿豆沙|螺蛳粉|卤蛋|茶叶蛋|咸鸭蛋|土豆粉|凉皮|油渣|猪油渣|豆浆|油泼辣子|梅干菜|萝卜干)$/;
   const named = (s, end, loose, list) => {
-    if (NO.test(s)) return ''; const n = trim(s); if (!HAN.test(n) || n.length > 24) return '';
+    if (NO.test(s)) return ''; const n = trim(s); if (!HAN.test(n) || n.length > 24) return ''; if (HALF.test(n)) return n;
     if (n.length < 11 && !SAY.test(n) && (pure(n) || BRAND.test(n))) return n;
     if (list && loose && n.length < 9 && !SAY.test(n) && food(n)) return n; // 配料表里怎么写就怎么记：蒸肉米粉、炸蒜
     const k = near(n, end), rest = k && (end ? n.slice(0, n.length - k.length) : n.slice(k.length)); // 剩下的字像在说话，就只留配料；像名字的一部分（郫县豆瓣），整个留下
@@ -72,8 +74,8 @@ const Shot = (() => {
   const DOING = /^\s*(?:$|[（(，,]|左右|切|洗|去|拍|剁|泡|焯|备用|打散|提前|用|即可|就)/;
   // 一小段话 → [[名字, 用量]]。“面粉500克水250克”“1个鸡蛋2个番茄”都拆得开
   const pull = (seg, list) => {
-    const m = [...seg.matchAll(ALL)].filter(x => !BADQ.test(seg.slice(x.index + x[0].length))).map(x => ({ q: x[0], a: x.index, b: x.index + x[0].length })), out = [];
-    for (let i = 1; i < m.length; i++) if (/^\s*[（(\/=]\s*$/.test(seg.slice(m[i - 1].b, m[i].a)) || !HAN.test(seg.slice(m[i - 1].b, m[i].a)) && /^[克毫gm千k]/i.test(m[i].q.replace(/[\d.\s]+/, '')) && !/^[克毫gm千k]/i.test(m[i - 1].q.replace(/[\d.\s]+/, ''))) { m[i - 1].b = m[i].b; m[i - 1].q = seg.slice(m[i - 1].a, m[i].b); m.splice(i--, 1); } // 1盒(400克)
+    const m = [...seg.matchAll(ALL)].filter(x => { const t = seg.slice(x.index + x[0].length); return !BADQ.test(t) && !(/个$/.test(x[0]) && /^粉丝/.test(t)); }).map(x => ({ q: x[0], a: x.index, b: x.index + x[0].length })), out = [];
+    for (let i = 1; i < m.length; i++) if (/^\s*[（(\/=]\s*$/.test(seg.slice(m[i - 1].b, m[i].a)) || !HAN.test(seg.slice(m[i - 1].b, m[i].a)) && (/斤$/.test(m[i - 1].q) && /两半?$/.test(m[i].q) && m[i - 1].b === m[i].a || /^[克毫gm千k]/i.test(m[i].q.replace(/[\d.\s]+/, '')) && !/^[克毫gm千k]/i.test(m[i - 1].q.replace(/[\d.\s]+/, '')))) { m[i - 1].b = m[i].b; m[i - 1].q = seg.slice(m[i - 1].a, m[i].b); m.splice(i--, 1); } // 1盒(400克)
     for (const x of m) { const z = seg.slice(x.b).match(/^\s*(?:[）)]|[（(][^（）()]{1,8}[）)])/); if (z && (z[0].trim().length > 1 || /[（(]/.test(x.q))) { x.b += z[0].length; x.q += z[0]; } }
     if (!m.length && /\S\s+\S/.test(seg) && seg.trim().split(/\s+/).every(t => pure(trim(t)))) return seg.trim().split(/\s+/).map(t => [trim(t), '']); // 五花肉 豆角 面条
     const bare = !m.length && seg.match(/^(.*?[\u4e00-\u9fff）)])\s*[x×X*]?\s*(\d{1,4})$/), who = bare && trim(bare[1]); if (who && who.length < 9 && pure(who)) return [[who, sideOf(who) || +bare[2] > 20 ? bare[2] : bare[2] + '个']]; // “番茄 4”没写单位
@@ -81,31 +83,59 @@ const Shot = (() => {
     let used = 0;
     for (let i = 0; i < m.length; i++) {
       const before = seg.slice(Math.max(used, i ? m[i - 1].b : 0), m[i].a), to = m[i + 1]?.a ?? seg.length, after = seg.slice(m[i].b, to);
-      const colon = before.replace(/^.*[:：](?=.*[\u4e00-\u9fff])/, ''), n = named(colon, true, DOING.test(after) || i < m.length - 1, list);
+      const colon = before.replace(/^.*[:：](?=.*[\u4e00-\u9fff])/, ''), eaten = t => /[碗份盘顿]$/.test(m[i].q) && HALF.test(trim(t)); if (eaten(colon)) { used = m[i].b; continue; }
+      const n = named(colon, true, DOING.test(after) || i < m.length - 1, list);
       if (n) { out.push([n, m[i].q]); used = m[i].b; continue; }
-      const k = named(after, false, true, list); if (k) { out.push([k, m[i].q]); used = to; }
+      if (eaten(after)) { used = to; continue; } const k = named(after, false, true, list); if (k) { out.push([k, m[i].q]); used = to; }
     }
     return out;
   };
   const SEP = /[\n，,、。；;！!？?+＋|｜•·●▪◆]+/;
   // “盐、糖各1勺” → 盐 1勺，糖 1勺
   const each = t => t.replace(new RegExp(`((?:[\\u4e00-\\u9fff]{1,7}[、 ])+)([\\u4e00-\\u9fff]{1,7}?)\\s*各\\s*(${AMOUNT})`, 'g'), (m, l, z, q) => [...l.split(/[、 ]/), z].filter(Boolean).map(n => food(trim(n)) ? n + ' ' + q : n).join('，'));
-  const items = (text, list) => each(text).split(SEP).flatMap(s => s.trim() && s.length < 90 ? pull(s.replace(/^\s*(?:\d{1,2}\s*[.、)）]|[①-⑳])\s*/, ''), list).map(i => [...i, HAS.test(s)]) : []);
+  // 空格隔开的好几样，先断成一样一样的：“五花肉500克 冰糖20克”“2勺生抽 1勺醋”“嫩豆腐 1盒 肉末 100克”
+  const lay = (s, list) => {
+    const w = s.replace(new RegExp(`(\\d)\\s+(?=[大小整满]?(?:${UNIT})(?![a-zA-Z]))`, 'g'), '$1').trim().split(/\s+/), out = []; let cur = [], done = false; if (w.length < 3 && !w.every(t => HAS.test(t))) return [s];
+    for (const t of w) {
+      const only = ONLY.test(t), own = !only && HAS.test(t) && pull(t, list).length > 0;
+      if (cur.length && (own || done && (!only || ONLY.test(cur[0])))) { out.push(cur.join(' ')); cur = []; done = false; }
+      cur.push(t); done ||= own || cur.length > 1 && cur.some(x => ONLY.test(x)) && cur.some(x => !ONLY.test(x));
+    }
+    return [...out, cur.join(' ')];
+  };
+  const one = (s, list) => s.trim() && s.length < 90 ? pull(s.replace(/^\s*(?:\d{1,2}\s*[.、)）]|[①-⑳])\s*/, ''), list).map(i => [...i, HAS.test(s)]) : [];
+  const cells = (text, list) => each(text).split(SEP).filter(s => /[\u4e00-\u9fffa-zA-Z\d]/.test(s)).flatMap(s => lay(s, list)).map(s => one(s, list));
+  const items = (text, list) => cells(text, list).flat();
+  // 闲话里夹着的配料：写了用量的都要；没写用量的，得和两样以上写了用量的连在一起才算
+  const chained = text => {
+    const out = [], end = () => { out.push(...run.filter(i => i[1] || (i[0].length > 1 || sideOf(i[0])) && run.filter(x => x[1]).length > 1).map(i => [...i.slice(0, 3), true])); run = []; }; let run = [];
+    for (const c of cells(text, false)) if (c.length) run.push(...c); else end(); end(); return out;
+  };
 
-  // 一张或几张截图认出来的行 → { ing: [[名字, 用量]], steps, names: 像菜名的, rows: 认出的每一行 }
+  // 全文按小标题分块，按先后排好：[[哪种, 文字]]。list 配料，how 做法，tip 贴士，剩下的是闲话
+  const partsOf = all => {
+    const marks = [{ at: 0, end: 0, k: '' }]; for (const [re, k] of [[TITLE, 'list'], [HOW, 'how'], [TIP, 'tip']]) for (const m of all.matchAll(re)) marks.push({ at: m.index, end: m.index + m[0].length, k });
+    return marks.sort((a, b) => a.at - b.at).map((m, i) => [m.k, all.slice(m.end, marks[i + 1]?.at ?? all.length).replace(/#\s*[^\s#]+/g, '\n')]);
+  };
+  const only = (parts, k) => parts.filter(p => p[0] === k).map(p => p[1]).join('\n');
+  // 几块文字 → { ing: [[名字, 用量]], steps }；names 是像菜名的，菜名自己不算配料；loose：没写用量的也看看是不是配料
+  const gather = (all, parts, names, loose) => {
+    const found = parts.map(([k, t]) => [k, k === 'tip' ? [] : items(t, k === 'list')]), of = k => found.filter(f => f[0] === k).flatMap(f => f[1]), order = found.filter(f => f[0] !== 'how').flatMap(f => f[1].map(i => i[0])), at = i => { const x = order.indexOf(i[0]); return x < 0 ? order.length : x; };
+    const got = new Map(), dish = new Set(names.filter(n => n.s >= 4.5 && DishName.cut(n.name).length > 1 || DishName.cut(n.name)[0]?.k === 'F').map(n => n.name)), put = (l, add = true) => { for (const [n, q] of l) { if (!q && dish.has(n) || n.length > 12) continue; const o = got.get(n); if (o) { if (!o[1]) o[1] = unit(q); } else if (add) got.set(n, [n, unit(q)]); } };
+    put(of('list')); const listed = got.size > 1, bare = of('').filter(i => !i[1]);
+    put(parts.filter(p => !p[0]).flatMap(p => chained(p[1]))); if (loose && !listed && bare.length > 2) put(bare); put(of('how').filter(i => i[1]), !listed && got.size < 3);
+    const how = only(parts, 'how'); let steps = pickSteps(how || all); // 编号没认出来的，就一行算一步
+    if (!steps.length && how) { const l = how.split('\n').map(t => t.replace(/^\s*(?:\d{1,2}(?!\d)\s*[.、)）]?|[①-⑳]|第.步)\s*(?=[\u4e00-\u9fff])/, '').replace(/^[^\u4e00-\u9fff\d]+|[；;，,。\s]+$/g, '')).filter(t => t.length > 3 && HAN.test(t)); if (l.length > 1) steps = l; else { const p = how.split(/[。；;！!\n]+/).map(t => t.trim()).filter(t => t.length > 3 && HAN.test(t) && !CHAT.test(t)); if (p.length > 2) steps = p; } steps = steps.slice(0, 20).map(t => t.slice(0, 200)); } // 做法写成一整段的，一句算一步
+    return { ing: [...got.values()].sort((a, b) => at(a) - at(b)).slice(0, 40), steps, listed };
+  };
+  // 一张或几张截图认出来的行 → { ing, steps, names: 像菜名的, rows: 认出的每一行 }
   const parse = (shots, known = []) => {
-    const rows = shots.flatMap(s => rowsOf(s.lines, s.w)), all = rows.map(r => r.text).join('\n'), marks = [{ at: 0, end: 0, k: '' }];
-    for (const m of all.matchAll(TITLE)) marks.push({ at: m.index, end: m.index + m[0].length, k: 'list' });
-    for (const m of all.matchAll(HOW)) marks.push({ at: m.index, end: m.index + m[0].length, k: 'how' });
-    for (const m of all.matchAll(TIP)) marks.push({ at: m.index, end: m.index + m[0].length, k: 'tip' });
-    marks.sort((a, b) => a.at - b.at); const part = { '': [], list: [], how: [], tip: [] }, clean = t => t.replace(/#\s*[^\s#]+/g, '\n');
-    marks.forEach((m, i) => { part[m.k].push(clean(all.slice(m.end, marks[i + 1]?.at ?? all.length))); });
-    const got = new Map(), names = findNames(rows, all, part[''].join('\n'), known), dish = new Set(names.filter(n => n.s >= 4.5 && DishName.cut(n.name).length > 1 || DishName.cut(n.name)[0]?.k === 'F').map(n => n.name)), put = (l, only) => { for (const [n, q] of l) { if (!q && dish.has(n) || n.length > 12) continue; const o = got.get(n); if (o) { if (!o[1]) o[1] = unit(q); } else if (!only) got.set(n, [n, unit(q)]); } };
-    put(part.list.flatMap(t => items(t, true))); const listed = got.size > 1, free = part[''].flatMap(t => items(t, false)), bare = free.filter(i => !i[1]);
-    put(free.filter(i => i[1] || !listed && bare.length > 2)); const how = part.how.flatMap(t => items(t, false)).filter(i => i[1]); put(how, listed || got.size > 2);
-    let steps = pickSteps(part.how.join('\n') || all); // 编号没认出来的，就一行算一步
-    if (!steps.length && part.how.length) { const l = part.how.join('\n').split('\n').map(t => t.replace(/^\s*(?:\d{1,2}(?!\d)\s*[.、)）]?|[①-⑳]|第.步)\s*(?=[\u4e00-\u9fff])/, '').replace(/^[^\u4e00-\u9fff\d]+|[；;，,。\s]+$/g, '')).filter(t => t.length > 3 && HAN.test(t)); if (l.length > 1) steps = l.slice(0, 20).map(t => t.slice(0, 200)); }
-    return { ing: [...got.values()].slice(0, 40), steps, names, rows: rows.map(r => r.text) };
+    const rows = shots.flatMap(s => rowsOf(s.lines, s.w)), all = rows.map(r => r.text).join('\n'), parts = partsOf(all), names = findNames(rows, all, only(parts, ''), known), { ing, steps } = gather(all, parts, names, true);
+    return { ing, steps, names, rows: rows.map(r => r.text) };
+  };
+  // 视频的文案、粘贴进来的菜谱 → { ing, steps }。文案里闲话多：有“食材：”这样的小标题，或者有两样写了用量，才算写了配料
+  const notes = (text, names = []) => {
+    const all = mend(text), { ing, steps, listed } = gather(all, partsOf(all), names); return { ing: listed || ing.filter(i => i[1]).length > 1 ? ing : [], steps };
   };
   const findNames = (rows, all, free, known) => { // 先看大标题、话题和正文，配料表里的不算；都没有才整张找
     const mid = rows.map(r => r.h).sort((a, b) => a - b)[rows.length >> 1] || 0, big = rows.filter(r => r.h > mid * 1.2 && !HAS.test(r.text)).sort((a, b) => b.h - a.h).slice(0, 2).map(r => r.text), tags = [...all.matchAll(/#\s*([^\s#，,。]+)/g)].map(m => m[1]), bare = t => t.replace(/#\s*[^\s#]+/g, ' ');
@@ -140,6 +170,6 @@ const Shot = (() => {
       return { lines, w };
     } finally { URL.revokeObjectURL(i.src); }
   };
-  return { scan, parse, rowsOf, items, mend, ok, stop };
+  return { scan, parse, notes, rowsOf, items, mend, ok, stop };
 })();
 if (typeof module !== 'undefined') module.exports = Shot;

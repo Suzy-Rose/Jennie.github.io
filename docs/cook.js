@@ -1,9 +1,18 @@
 // 用量换算、识别抖音分享、下料参考。都是纯计算，不碰页面。
 const CN = { 半: .5, 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
 const UNIT = '克|千克|公斤|斤|毫升|升|g|G|kg|KG|Kg|ml|mL|ML|L|大勺|小勺|汤勺|茶勺|勺|汤匙|茶匙|匙|个|根|瓣|片|颗|粒|把|碗|只|条|块|盒|袋|包|头|朵|张|棵|节|段|滴|撮|杯|罐|听|两|瓶|枚|尾|扇|捆|份|圈|板|串|截|株|扎';
-const NUM = '\\d+(?:[./]\\d+)?|半|[一两二三四五六七八九十]';
-const numOf = s => CN[s] || (s.includes('/') ? s.split('/')[0] / s.split('/')[1] : +s); // “1/2”是一半
-const AMOUNT = `(?:(?:${NUM})(?:[-~～—–到]\\d+)?\\s*(?:大|小|整|满)?(?:${UNIT})半?|几(?:大|小)?(?:${UNIT})|适量|少许|少量|若干|一点点?|一小把|一大碗)`;
+const NUM = '\\d+(?:[./]\\d+)?|半|[一两二三四五六七八九][一两二三四五六七八九十百千]*|十[一二三四五六七八九]?';
+const numOf = s => { // “1/2”是一半，“一百五十”是 150
+  if (CN[s]) return CN[s]; if (/^\d/.test(s)) return s.includes('/') ? s.split('/')[0] / s.split('/')[1] : +s;
+  let n = 0, d = 0; for (const c of s) { const k = { 十: 10, 百: 100, 千: 1000 }[c]; if (k) { n += (d || 1) * k; d = 0; } else d = CN[c]; } return n + d;
+};
+const AMOUNT = `(?:(?:${NUM})(?:[-~～—–到至](?:${NUM}))?[来多]?\\s*(?:大|小|整|满)?(?:${UNIT})半?|十?几十?(?:大|小)?(?:${UNIT})|适量|少许|少量|若干|一点点?|一小把|一大碗)`;
+
+// 用量里的中文数字换成好算的：“二十克”→“20克”，“三到五勺”→“3到5勺”，“两三个”→“2-3个”；“二两”的两是单位，不动
+const arab = q => {
+  const next = `(?=[来多]?[大小整满]?(?:${UNIT}))`, han = '[一两二三四五六七八九十百千]+';
+  return String(q).trim().replace(new RegExp(`^([一两二三四五六七八九])([两二三四五六七八九])${next}`), (m, a, b) => `${CN[a]}-${CN[b]}`).replace(new RegExp(`^(${han})(?=[-~～—–到至])`), numOf).replace(new RegExp(`(^|[-~～—–到至])(${han})${next}`), (m, a, n) => a + numOf(n));
+};
 
 // 每小勺（5毫升平勺）大约多少克，只收常用调料；都是家常估算
 const PER_TSP = { 盐: 6, 白糖: 4, 冰糖: 4, 红糖: 4, 糖: 4, 淀粉: 3, 黑胡椒: 2, 白胡椒: 2, 胡椒: 2, 花椒粉: 2, 花椒: 2, 辣椒面: 2, 鸡精: 4, 味精: 4, 豆瓣酱: 6, 甜面酱: 6, 豆豉: 4, 蚝油: 6, 白芝麻: 3, 孜然: 2 };
@@ -21,14 +30,14 @@ const hint = (name, qty) => {
 };
 const tidy = n => n >= 20 ? Math.round(n) : Math.max(.5, Math.round(n * 2) / 2);
 const scaleQty = (qty, k) => {
-  if (k === 1) return qty;
-  const r = String(qty).match(/^(\d+(?:\.\d+)?)\s*[-~～—–到]\s*(\d+(?:\.\d+)?)(\D.*)$/); if (r) return `${tidy(r[1] * k)}-${tidy(r[2] * k)}${r[3]}`; // “2-3个”
-  const m = String(qty).match(new RegExp(`^(${NUM})(.+?)(半?)$`)); if (!m || /^[点些小大]/.test(m[2]) && !/^[大小]勺/.test(m[2])) return qty;
+  if (k === 1) return qty; const q = arab(qty);
+  const r = q.match(/^(\d+(?:\.\d+)?)\s*[-~～—–到至]\s*(\d+(?:\.\d+)?)(\D.*)$/); if (r) return `${tidy(r[1] * k)}-${tidy(r[2] * k)}${r[3]}`; // “2-3个”
+  const m = q.match(new RegExp(`^(${NUM})(.+?)(半?)$`)); if (!m || /^[点些小大几]/.test(m[2]) && !/^[大小]勺/.test(m[2])) return qty;
   return tidy((numOf(m[1]) + (m[3] ? .5 : 0)) * k) + m[2]; // “1大勺半”是 1.5 大勺
 };
 // 加号减号按一下，用量变一档：克和毫升看多少，变 1、5、10 或 50；勺和碗变一半；其他一个一个变。没有数的（少许、适量）返回空
 const stepQty = (qty, dir) => {
-  const m = String(qty).trim().match(new RegExp(`^(${NUM})\\s*(\\D*?)(半?)$`)); if (!m || !m[2]) return '';
+  const m = arab(qty).match(new RegExp(`^(${NUM})\\s*(\\D*?)(半?)$`)); if (!m || !m[2]) return '';
   const n = numOf(m[1]) + (m[3] ? .5 : 0), u = m[2], fine = /^(?:克|毫升|g|ml)/i.test(u), x = n + dir * .001;
   const step = fine ? x < 10 ? 1 : x < 50 ? 5 : x < 200 ? 10 : 50 : /勺|碗|杯|斤/.test(u) ? .5 : 1, least = fine || /瓣|片|滴|粒|朵|段|把|撮/.test(u) ? 1 : .5;
   const v = Math.max(least, dir > 0 ? (Math.floor(n / step + 1e-9) + 1) * step : (Math.ceil(n / step - 1e-9) - 1) * step);
@@ -83,6 +92,9 @@ const readTitle = all => {
   const tags = [...all.matchAll(/#\s*([^\s#]+)/g)].map(m => m[1]), text = all.replace(/#\s*[^\s#]+/g, ' ').replace(/长按复制.*$|复制此链接.*$|\.{2,}|…+/g, ' ').trim();
   return { text: text.slice(0, 3000), title: (text.replace(/\s+/g, ' ') || tags[0] || '').slice(0, 80), tags };
 };
+// 跟在步骤后面的闲话：“关注我，每天教你一道菜”
+const CHAT = /关注|点赞|收藏|转发|评论|私信|主页|艾特|双击|粉丝团|@|学会了/;
+const quiet = t => t.split('\n').filter((l, i) => !i || !CHAT.test(l)).join('\n').replace(/[，。！!,;；\s]+(?:喜欢|觉得|记得|关注|点赞|收藏|学会了|赶紧)[^\n]*(?:关注|点赞|收藏|转发|评论)[^\n]*$/, '');
 // 文案里的步骤：“1. … 2. …”“①…②…”“第一步…”，要从一开始、一个接一个才算
 const pickSteps = text => {
   const out = [], n = m => m[1] ? CN[m[1]] || +m[1] : m[2].charCodeAt(0) - 0x245f; let from = -1;
@@ -95,22 +107,15 @@ const pickSteps = text => {
     const more = []; for (const m of text.matchAll(/(\d{1,2})\s*[.、．)）]\s*(?=[\u4e00-\u9fff])/g)) { if (/\d/.test(text[m.index - 1] || '')) continue; if (+m[1] === 1 && more.length < 3) more.length = 0; if (+m[1] !== more.length + 1) continue; if (more.length) more.at(-1).end = m.index; more.push({ at: m.index + m[0].length, end: text.length }); }
     if (more.length > 2) out.splice(0, out.length, ...more);
   }
-  const steps = out.map(o => text.slice(o.at, o.end).replace(/\s+/g, ' ').replace(/[；;，,。\s]+$/, '').trim()).filter(t => t.length > 1).map(t => t.slice(0, 200));
+  const steps = out.map(o => quiet(text.slice(o.at, o.end)).replace(/\s+/g, ' ').replace(/[；;，,。\s]+$/, '').trim()).filter(t => t.length > 1).map(t => t.slice(0, 200));
   return steps.filter(t => t.length <= 14 && new RegExp(`${AMOUNT}$`).test(t)).length * 2 > steps.length ? [] : steps; // 编了号的配料不是步骤
-};
-// 整段文案 → { ing 配料, steps 步骤 }；配料至少有两样写了用量才算数
-const readNotes = text => {
-  const steps = pickSteps(text), how = text.search(/(?:做法|步骤|制作(?:方法|过程|流程)?|教程)\s*[:：\n]/), first = steps.length ? text.indexOf(steps[0].slice(0, 6)) : -1;
-  const to = [how, first].filter(i => i > 4).sort((a, b) => a - b)[0] ?? text.length, from = text.slice(0, to).search(/(?:食材|配料|用料|材料|主料|准备)[^\n:：]{0,6}[:：\n]/);
-  const ing = pickFrom(text.slice(Math.max(0, from), to).replace(/(?:食材|配料|用料|材料|主料|辅料|调料|准备|腌料|料汁|酱汁)[^\n:：]{0,6}[:：]/g, '，'));
-  return { ing: ing.filter(i => i[1]).length > 1 ? ing.slice(0, 40) : [], steps };
 };
 const guessCat = n => [[/拌|凉/, 'cold'], [/煲|砂锅/, 'pot'], [/粥/, 'congee'], [/奶茶|甜|羹|糖水|蛋糕|布丁/, 'sweet'], [/卤/, 'braise'], [/蒸/, 'steam'], [/面$|焖面|粉$|饺|馄饨|饼/, 'noodle'], [/饭$/, 'staple'], [/炖|汤|红烧|焖/, 'stew'], [/炸|串/, 'snack']].find(([r]) => r.test(n))?.[1] || 'stir';
 
 // 做菜时，这一步用到哪些料
 const ALIAS = { 生姜: /姜/, 大蒜: /蒜(?!苗|薹)/, 小葱: /葱(?!油|头)/, 大葱: /葱(?!油|头)/, 白糖: /糖/, 冰糖: /糖/, 盐: /盐(?!水)/, 清水: /加水|清水|倒水/, 热水: /热水|加水/ };
 const usedIn = (step, ing) => ing.filter(([n]) => ALIAS[n] ? ALIAS[n].test(step) : step.includes(n) || (n.length > 2 && (step.includes(n.slice(-2)) || step.includes(n.slice(0, 2)))));
-const timesIn = step => [...step.matchAll(/(\d+(?:\.\d+)?|半)(?:\s*[到-]\s*\d+)?\s*(秒|分钟|个?小时)/g)].map(m => ({ t: m[0], s: Math.round((CN[m[1]] || +m[1]) * (m[2] === '秒' ? 1 : m[2] === '分钟' ? 60 : 3600)) })).filter(x => x.s >= 10 && x.s <= 6 * 3600);
+const timesIn = step => [...step.matchAll(new RegExp(`(${NUM})(?:\\s*[-~～—–到至]\\s*(?:${NUM}))?\\s*(秒|分钟|个?半?小时)`, 'g'))].map(m => ({ t: m[0], s: Math.round((numOf(m[1]) + (m[2].includes('半') ? .5 : 0)) * (m[2] === '秒' ? 1 : m[2] === '分钟' ? 60 : 3600)) })).filter(x => x.s >= 10 && x.s <= 6 * 3600);
 
 // 下料参考：每 500 克主料放多少。家常中等口味；带 1 的是咸味来源，会跟着口味增减
 const DOSE = [
@@ -124,4 +129,4 @@ const DOSE = [
 ];
 const dose = (i, grams, taste) => DOSE[i][2].map(([n, q, u, salty]) => { const x = q * grams / 500 * (salty ? taste : 1); return [n, (/片|瓣/.test(u) ? Math.ceil(x) : tidy(x)) + u]; });
 const SALTY = /^(盐|生抽|酱油|味极鲜|蚝油|.*豆瓣酱|甜面酱|黄豆酱|豆豉|蒸鱼豉油)$/;
-if (typeof module !== 'undefined') module.exports = { hint, scaleQty, stepQty, sideOf, startQty, pickFrom, pickSteps, readNotes, FOODS, SIDES, parseIng, pickIngs, parseShare, readTitle, guessCat, usedIn, timesIn, dose, DOSE };
+if (typeof module !== 'undefined') module.exports = { hint, scaleQty, stepQty, sideOf, startQty, pickFrom, pickSteps, FOODS, SIDES, parseIng, pickIngs, parseShare, readTitle, guessCat, usedIn, timesIn, dose, DOSE };
