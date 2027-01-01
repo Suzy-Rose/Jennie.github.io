@@ -122,11 +122,11 @@ function news(){
   $('nState').textContent=!L||!L.at?(PLAN.server?'正在查第一遍，查到一条显示一条。':'正在读取，稍等一下。'):L.busy?`正在查。上一次是${ago(L.at)}。`:L.snap?`这是 ${md(L.snap)}查到的${bad.length?'，'+bad.join('，'):''}。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
   $('nGo').hidden=$('nBell').hidden=!PLAN.server;
   $('nPast').hidden=!NEWS.past;if(NEWS.past)$('nPast').innerHTML=`<p class="note">${esc(NEWS.past.t)}</p>`+NEWS.past.list.map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
-  const ks=(NEWS.kinds||[]).filter(k=>I.some(i=>i.k===k));if(!ks.includes(kind))kind='';
+  const ks=(NEWS.kinds||[]).filter(k=>I.some(i=>i.k===k));if(!ks.includes(kind))kind='';$('nTab').hidden=!ks.length;
   $('nTab').innerHTML=[['','全部'],...ks.map(k=>[k,k])].map(([v,x])=>`<button id="k-${esc(v)}" data-k="${esc(v)}" aria-pressed="${kind===v}">${esc(x)}</button>`).join('');
   const J=I.filter(i=>!kind||i.k===kind);
   const old=i=>i.d&&gap(i.d,T)>150,first=J.find(old);
-  $('nList').innerHTML=J.length?J.slice(0,60).map(i=>`${i===first?'<h2 class="old">半年前的，留着参考</h2>':''}<article class="nw ${i.hot?'hot':''} ${isNew(i,seen)?'new':''}"><time>${i.d?sd(i.d)+(old(i)?`<small>${esc(i.d.slice(0,4))}</small>`:''):'未标'}</time><div><a href="${esc(i.u)}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><p>${i.off?'<b>官方</b>':''}${esc(i.s)}</p>${facts(i)}</div></article>`).join(''):`<p class="note">${L?'这一类最近没有新消息。':''}</p>`;
+  $('nList').innerHTML=J.length?J.slice(0,60).map(i=>`${i===first?'<h2 class="old">半年前的，留着参考</h2>':''}<article class="nw ${i.hot?'hot':''} ${isNew(i,seen)?'new':''}"><time>${i.d?sd(i.d)+(old(i)?`<small>${esc(i.d.slice(0,4))}</small>`:''):'未标'}</time><div><a href="${esc(i.u)}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><p>${i.off?'<b>官方</b>':''}${esc(i.s)}</p>${facts(i)}</div></article>`).join(''):`<p class="note">${!L||L.busy?'':src.some(s=>s.ok)?'最近没有新公告。':'一条也没读到，不等于没有公告。'}</p>`;
   $('nLk').innerHTML=(NEWS.links||[]).map(([a,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(a)}<span>打开</span></a>`).join('');
   const H=I.filter(i=>i.hot&&isNew(i,s0)),h=H.find(i=>i.off)||H[0],any=I.some(i=>isNew(i,s0));
   $('dot').hidden=!any||tab==='news';$('hot').hidden=!h;

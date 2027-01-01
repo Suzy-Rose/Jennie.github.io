@@ -91,7 +91,7 @@ nav i{position:absolute;top:12px;left:calc(50% + 20px);width:6px;height:6px;bord
 #nPast{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:4px 14px;padding:18px 0;border-block:1px solid var(--line)}#nPast p{grid-column:1/-1}
 #nPast b{display:block;font:400 25px/1.35 var(--sf)}#nPast span{color:var(--soft);font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border:1px solid rgb(var(--r)/.27);border-radius:22px;padding:0 17px;color:var(--soft)}.chips [aria-pressed=true]{background:rgb(var(--r)/.1);border-color:var(--rose);color:var(--ink)}
-#nTab{margin:22px 0 14px}
+#nTab{margin:22px 0 14px}#nList>.note{margin-top:20px}
 .nw{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;padding:16px 0;border-top:1px solid var(--line)}
 .nw time{color:var(--soft);font-family:var(--ns);line-height:1.65}.nw time small{display:block;font-size:13px;line-height:1.2}.nw.new time{color:var(--rose)}
 .nw a{color:var(--ink);text-decoration:none;overflow-wrap:anywhere}.nw.hot a{font-size:18px;color:var(--hi)}
