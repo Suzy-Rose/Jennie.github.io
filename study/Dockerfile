@@ -3,7 +3,7 @@ FROM ${PYTHON_IMAGE}
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 DATA_DIR=/data PLAN=/my/plan.json PORT=1533
 RUN adduser -D -u 1000 app && mkdir /data && chown app /data
 WORKDIR /app
-COPY server.py news.py ./
+COPY server.py news.py cards.py ./
 COPY web ./web
 RUN chmod -R a+rX /app
 USER app

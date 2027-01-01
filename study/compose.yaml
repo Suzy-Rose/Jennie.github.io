@@ -14,6 +14,9 @@ services:
     environment:
       TZ: ${TZ:-Asia/Tokyo}
       PASSWORD: ${PASSWORD:-}
+      ANKI: ${ANKI-anki}
+      ANKI_USER: ${ANKI_USER:-fon}
+      ANKI_PASSWORD: ${ANKI_PASSWORD:-}
     volumes:
       - data:/data
       - ./my:/my:ro
@@ -21,5 +24,28 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+  # Anki 官方自带的同步服务。不单独开端口，手机的同步请求由上面的 app 转进来
+  anki:
+    build:
+      context: ./anki
+      args:
+        PYTHON_IMAGE: ${ANKI_IMAGE:-python:3.13-slim}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: lingjueding-anki
+    container_name: lingjueding-anki
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: ${TZ:-Asia/Tokyo}
+      ANKI_USER: ${ANKI_USER:-fon}
+      ANKI_PASSWORD: ${ANKI_PASSWORD:-}
+    volumes:
+      - anki:/anki
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 volumes:
   data:
+  anki:

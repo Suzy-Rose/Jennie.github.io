@@ -2,3 +2,4 @@ my/
 data/
 .env
 __pycache__/
+*.log

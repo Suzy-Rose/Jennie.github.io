@@ -3,6 +3,7 @@
 来源和关键词写在 my/plan.json 的 news 里，关键词都是正则：
   every    几分钟查一次，默认 20，夜里两小时一次
   sources  [{"n": "名字", "u": "列表页网址", "off": 1 表示官方}]，也可以带自己的 want 和 skip
+           有的栏目每年换一个网址，年份那里写 {year}，今年的和去年的都会看
   want     标题里要有的词            skip   标题里有就不要的词
   cut      标题里要去掉的尾巴        hot    重点公告，会上首页
   kinds    {"分类": "关键词"}，按顺序取第一个对上的
@@ -252,12 +253,17 @@ def read_site(group, conf, today):
             continue
         if n:
             time.sleep(1)
-        try:
-            found += read_list(s, conf, today)
-            row['ok'], down = 1, 0
-        except Exception as e:
-            down += 1 if isinstance(e, HTTPError) or not isinstance(e, OSError) else 2
-            print('%s 没读到：%s' % (s['n'], e), flush=True)
+        for year in [today.year, today.year - 1] if '{year}' in s['u'] else [0]:
+            try:
+                found += read_list(dict(s, u=s['u'].replace('{year}', str(year))), conf, today)
+                row['ok'], down = 1, 0
+            except Exception as e:
+                if year == today.year and (isinstance(e, ValueError) or getattr(e, 'code', 0) == 404):
+                    continue  # 今年的栏目还没建，或者还是空的，不算打不开
+                if not row['ok']:
+                    down += 1 if isinstance(e, HTTPError) or not isinstance(e, OSError) else 2
+                print('%s 没读到：%s' % (s['n'], e), flush=True)
+                break
     return found, state
 
 

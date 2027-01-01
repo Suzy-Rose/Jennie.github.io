@@ -3,30 +3,37 @@
 <head>
 <meta charset="utf-8">
 <title>凌绝顶</title>
-<meta name="claude:search" content="手机上用的打卡计划小程序：今天的诗、一段学习和自己加的安排，点一下就打卡。画面是站在山顶看落日、群山和云海，酒红色的暗调，学得越久云退得越低。有月历日程、资讯、计时、等高线登山进度，年、月、周各写一句目标。也叫打卡表、日程本、习惯追踪、study planner、habit tracker。">
+<meta name="claude:search" content="手机上用的打卡计划小程序：今天的诗、一段学习和自己加的安排，点一下就打卡。说一句今天要做什么，自动排好时间。画面是一个人站在山顶迎风看云海和落日，学得越久云退得越低，浅色深色跟着手机走，带 Fon 标志，每天一首张国荣的歌名。有月历日程、资讯、计时、等高线登山进度，年、月、周各写一句目标。也叫打卡表、日程本、习惯追踪、study planner、habit tracker。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1d070f">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf6f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d070f" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="凌绝顶">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="wine" x2="0" y2="1"><stop stop-color="#c62d4b"/><stop offset="1" stop-color="#861530"/></linearGradient></defs></svg>
 <main>
 <section id="v-today">
   <div class="hero"><img id="scene" alt="" decoding="async">
-    <div class="w"><p id="wk"></p><h1 id="date"></h1><p id="how"></p><p id="verse" aria-label="会当凌绝顶，一览众山小">会当凌绝顶
+    <div class="w"><svg class="fon" viewBox="-36 -716 1470 732" role="img" aria-label="Fon"><path d="M40 0L204 -656L298 -656L134 0ZM-34 0L-30 -15L208 -15L204 0ZM13 -557C20 -568 36 -606 54 -625C72 -645 96 -664 121 -675C147 -687 177 -693 205 -695C233 -697 264 -694 290 -687C317 -681 342 -668 367 -657C391 -647 414 -634 437 -626C461 -617 484 -608 508 -607C532 -605 558 -609 581 -617C604 -624 624 -639 647 -652C669 -665 691 -683 715 -695C740 -708 766 -723 794 -727C821 -732 854 -730 881 -722C908 -715 934 -700 957 -684C979 -669 1007 -638 1017 -629C1026 -619 1027 -621 1015 -627C1004 -633 969 -657 945 -666C922 -675 898 -681 874 -682C851 -683 828 -680 805 -674C782 -669 761 -659 738 -649C714 -640 692 -628 667 -618C642 -607 616 -595 590 -588C563 -580 536 -575 508 -574C480 -573 451 -576 423 -581C396 -585 370 -593 345 -601C320 -608 297 -618 273 -625C249 -632 226 -640 203 -643C179 -646 154 -649 131 -644C108 -639 84 -630 65 -615C45 -600 23 -565 15 -555C6 -546 7 -545 13 -557ZM174 -327C177 -332 189 -337 197 -342C205 -347 212 -353 222 -357C231 -362 242 -365 253 -366C263 -368 274 -367 284 -366C294 -364 305 -362 314 -358C323 -354 331 -346 339 -341C346 -335 352 -331 359 -326C367 -321 380 -315 384 -313C388 -310 389 -311 384 -311C379 -311 365 -309 355 -311C345 -312 334 -316 325 -319C316 -322 310 -326 302 -328C294 -331 286 -333 279 -334C271 -336 262 -337 255 -337C247 -337 240 -336 232 -333C225 -331 217 -326 209 -322C201 -318 190 -308 184 -309C178 -310 172 -321 174 -327ZM539 10Q462 10 424 -35Q386 -80 386 -149Q386 -214 408 -272Q430 -330 468 -374Q507 -419 556 -444Q606 -470 660 -470Q738 -470 776 -425Q814 -379 814 -310Q814 -245 792 -187Q770 -130 731 -85Q693 -41 643 -15Q594 10 539 10ZM531 2Q557 2 582 -16Q607 -35 630 -66Q653 -98 672 -138Q691 -178 706 -222Q720 -266 728 -309Q736 -351 736 -388Q736 -422 720 -442Q703 -462 668 -462Q643 -462 617 -444Q592 -425 569 -393Q546 -362 527 -322Q508 -281 493 -238Q479 -194 471 -151Q463 -109 463 -72Q463 -38 479 -18Q496 2 531 2ZM1231 10Q1192 10 1172 -7Q1151 -23 1151 -56Q1151 -67 1154 -76Q1156 -86 1158 -93L1223 -310Q1235 -349 1240 -380Q1245 -412 1238 -430Q1230 -449 1205 -449Q1182 -449 1152 -422Q1122 -395 1092 -349Q1062 -304 1036 -248Q1011 -191 996 -133H991Q1000 -172 1018 -218Q1035 -263 1059 -308Q1083 -352 1112 -389Q1140 -425 1171 -447Q1202 -470 1234 -470Q1277 -470 1300 -449Q1322 -428 1326 -394Q1330 -360 1318 -320L1238 -41Q1236 -37 1236 -32Q1235 -27 1235 -23Q1235 -15 1239 -10Q1243 -4 1253 -4Q1292 -4 1323 -40Q1354 -76 1385 -156L1392 -154Q1370 -96 1347 -60Q1324 -24 1296 -7Q1269 10 1231 10ZM870 0 982 -452H912V-460H1077L963 0Z"/></svg>
+      <h1 id="date"></h1><p id="how"></p><p id="song"></p><p id="verse" aria-label="会当凌绝顶，一览众山小">会当凌绝顶
 一览众山小</p></div></div>
   <div class="w body">
     <div class="hey"><h2 id="hey"></h2><span id="prog"></span></div>
+    <p class="note" id="treat" hidden></p>
+    <button id="say"><span><b id="sayT"></b><small id="sayN"></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button>
     <button id="week"></button>
     <button id="hot" hidden></button>
     <div id="list"></div>
+    <button class="add" id="redo" hidden></button>
+    <button class="add" id="link" hidden>连上 Anki，背了什么自动打卡</button>
     <button class="add" id="add1">加一条今天的安排</button>
     <div class="sec" id="soon"></div>
     <p id="sync" role="status"></p>
@@ -58,6 +65,7 @@
   <div class="sec"><h2>往哪儿走</h2><p class="note">年、月、周各写一句就够，点一下能改。</p><div id="goals"></div></div>
   <div class="sec" id="stBox"><h2 id="stT"></h2><p class="note">以前学过的直接勾掉。日期是大致范围，落下不补，接着学下一讲。</p><div id="stages"></div></div>
   <div class="sec" id="suBox"><h2 id="suT"></h2><p class="note" id="suN"></p><div id="setup"></div></div>
+  <div class="sec" id="picBox" hidden><h2>换个背景</h2><p class="note" id="picN"></p><div id="pics"><label class="go">选一张照片<input id="pic" type="file" accept="image/*"></label><button class="go" id="picX" hidden>换回山景</button></div></div>
 </section>
 </main>
 <nav aria-label="主导航"><div class="w"><a href="#today">今天</a><a href="#plan">日程</a><button id="plus" aria-label="加安排"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button><a href="#news">资讯<i id="dot" hidden></i></a><a href="#climb">登顶</a></div></nav>
@@ -70,12 +78,32 @@
   <div class="chips" id="f-r"></div>
   <div class="end"><button class="pill" type="submit">存好</button><button class="txt" type="button" id="f-x">删掉</button><button class="txt" type="button" data-close>取消</button></div>
 </form></dialog>
+<dialog id="sayS" class="bot" aria-labelledby="sT"><div>
+  <h2 id="sT" tabindex="-1" autofocus></h2>
+  <form id="s1"><textarea id="s-t" maxlength="1500" aria-labelledby="sT" placeholder="比如：上午去医院，下午三点开会，晚上背首诗、做 20 道题、洗衣服"></textarea>
+    <p class="note">点键盘上的话筒，一口气说完就行，不用管先后。</p>
+    <div class="end"><button class="pill" type="submit">帮我排</button><button class="txt" type="button" data-close>取消</button></div></form>
+  <form id="s2" hidden><div id="s-l"></div><p class="note" id="s-n" role="status"></p>
+    <div class="end"><button class="pill" type="submit">就这样</button><button class="txt" type="button" id="s-re">改一下我说的</button><button class="txt" type="button" id="s-tm" hidden>排不下的放到明天</button><button class="txt" type="button" id="s-ai" hidden>不太对？让 Claude 来排</button></div></form>
+</div></dialog>
+<dialog id="akS" class="bot" aria-labelledby="aT"><div>
+  <div><h2 id="aT" tabindex="-1" autofocus></h2><p class="note" id="aN"></p></div>
+  <div id="aL"></div>
+  <div class="end" id="aB"><a class="pill" href="anki://">打开 Anki</a><a class="txt" href="anki://x-callback-url/sync">同步一次</a><button class="txt" data-close>收起来</button></div>
+  <details id="aC"><summary>怎么连</summary><ol>
+    <li>打开 Anki，在牌组那一页点右上角的齿轮，进「同步」（Syncing），找到「自定义同步服务器」（Custom sync server），填这个地址：<div class="cp"><input id="aU" readonly aria-label="同步地址"><button class="go" type="button" data-cp="aU">复制</button></div></li>
+    <li>回到牌组那一页点「同步」，用户名填 <b id="aW"></b>，口令填：<div class="cp"><input id="aP" readonly aria-label="同步口令"><button class="go" type="button" data-cp="aP">复制</button></div></li>
+    <li>第一次要是问你留哪一边，选「上传」，千万别选「下载」，那样手机里的卡片会被清空。</li>
+    <li>以后学完点一下「同步」，这里就自动打卡。</li></ol>
+    <p class="note">连上以后，这台手机改成和你自己的服务器同步，不再走 AnkiWeb。电脑上也用 Anki 的话，填同一个地址。想换回去，把地址删掉就行。</p></details>
+</div></dialog>
 <dialog id="poemS" class="bot" aria-labelledby="pT"><div><p class="note" id="pT"></p><p class="sf" id="pL"></p><p id="pN"></p><div class="end"><button class="pill" data-close>知道了</button><button class="txt" id="pSkip">这首学过了，换一首</button></div></div></dialog>
 <dialog id="goalS" class="bot" aria-labelledby="gT"><form id="gf"><h2 id="gT"></h2><label>只写一句<input id="g-t" maxlength="40" autocomplete="off"></label><div class="end"><button class="pill" type="submit">存好</button><button class="txt" type="button" data-close>取消</button></div></form></dialog>
 <dialog id="focus" aria-labelledby="fS"><img id="fbg" alt=""><div><div class="in"><div><p id="fK"></p><h2 id="fS"></h2></div><div id="clock" role="timer"></div><div class="chips" id="fm"></div><p id="fH"></p><button class="pill" id="fg" autofocus></button><div class="end"><button class="txt" id="fn">这一讲全学完了</button><button class="txt" data-close>先收起来</button></div></div></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="plan.js"></script>
-<script src="map.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="map.js?v=4"></script>
+<script src="say.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
