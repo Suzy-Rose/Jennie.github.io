@@ -93,7 +93,7 @@ const facts=i=>{const a=(i.f||[]).map((f,n)=>({...f,n2:n})),live=a.filter(f=>(f.
 function news(){
   $('nT').textContent=NEWS.title||'资讯';
   const L=latest(),I=nitems(),src=L?.src||[],nm=(f,t)=>{const a=src.filter(f).map(s=>s.n);return a.length?[a.join('、')+t]:[]},bad=[...nm(s=>!s.ok,'没打开'),...nm(s=>s.ok&&s.miss,'有几页没打开')],s0=S.days.known?.seen||'';
-  $('nState').textContent=!L||!L.at?'正在查第一遍，查到一条显示一条。':L.busy?`正在查。上一次是${ago(L.at)}。`:L.snap?`这是 ${md(L.snap)}查到的。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
+  $('nState').textContent=!L||!L.at?'正在查第一遍，查到一条显示一条。':L.busy?`正在查。上一次是${ago(L.at)}。`:L.snap?`这是 ${md(L.snap)}查到的${bad.length?'，'+bad.join('，'):''}。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
   $('nGo').hidden=$('nBell').hidden=!PLAN.server;
   $('nPast').hidden=!NEWS.past;if(NEWS.past)$('nPast').innerHTML=`<p class="note">${esc(NEWS.past.t)}</p>`+NEWS.past.list.map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
   const ks=(NEWS.kinds||[]).filter(k=>I.some(i=>i.k===k));if(!ks.includes(kind))kind='';
