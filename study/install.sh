@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# 装上或升级凌绝顶：挑一个没被占用的端口，启动，再告诉你网址和口令。可以反复运行，记录不会丢。
+set -u
+cd "$(dirname "$0")" || exit 1
+say() { printf '%s\n' "$*"; }
+
+command -v docker >/dev/null || { say '这台服务器上还没有 Docker，先装好再来。'; exit 1; }
+D=docker
+docker info >/dev/null 2>&1 || D='sudo docker'
+$D info >/dev/null 2>&1 || { say '连不上 Docker。确认它在运行，并且你的账号能用 sudo。'; exit 1; }
+if $D compose version >/dev/null 2>&1; then C="$D compose"
+elif command -v docker-compose >/dev/null; then C="${D%docker}docker-compose"
+else say '缺少 docker compose 插件，先装上它再来。'; exit 1; fi
+
+mkdir -p my && touch .env
+conf() { sed -n "s/^$1=//p" .env | tail -n 1; }
+put() { { grep -v "^$1=" .env; printf '%s=%s\n' "$1" "$2"; } > .env.new; mv .env.new .env; }
+
+mine=$($D port lingjueding 1533/tcp 2>/dev/null | sed -n 's/.*://p' | head -n 1)   # 自己正在用的端口
+taken=" $( { ss -ltnH 2>/dev/null || netstat -ltn 2>/dev/null; } | awk '{print $4}' | sed 's/.*[:.]//' | tr '\n' ' ')$(
+  $D ps --format '{{.Ports}}' 2>/dev/null | grep -oE ':[0-9]+(-[0-9]+)?->' | tr -d ':>' | tr '\n' ' ' | sed 's/- / /g') "
+used() {
+  [ "$1" = "$mine" ] && return 1
+  case "$taken" in *" $1 "*) return 0 ;; esac
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+say '正在准备，第一次大约要一两分钟。'
+if ! $C build >build.log 2>&1; then
+  say '官方镜像下载不顺，换一个地址再试。'
+  put PYTHON_IMAGE public.ecr.aws/docker/library/python:3.13-alpine
+  $C build >build.log 2>&1 || { tail -n 15 build.log; say '还是没下载成功。把上面这几行发过来看看。'; exit 1; }
+fi
+
+port=''
+for p in $(conf PORT) 1533 8190 8290 8390 9533 15330 25330; do
+  used "$p" && { say "$p 端口已经有别的程序在用，换一个。"; continue; }
+  put PORT "$p"
+  if $C up -d >>build.log 2>&1; then port=$p; break; fi
+  grep -qiE 'already allocated|already in use|failed to bind' build.log || break
+  say "$p 端口占不上，换一个。"
+done
+[ -n "$port" ] || { tail -n 15 build.log; say '没启动起来。把上面这几行发过来看看。'; exit 1; }
+
+ok=''
+for _ in $(seq 30); do
+  $D exec lingjueding python -c "import urllib.request as u;u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:1533/health',timeout=3)" >/dev/null 2>&1 && { ok=1; break; }
+  sleep 1
+done
+[ -n "$ok" ] || { $C logs --tail 20; say '启动后没有回应。把上面这几行发过来看看。'; exit 1; }
+rm -f build.log
+
+say ''
+say '装好了。'
+say "网址：http://你的服务器IP:$port"
+if [ -n "$(conf PASSWORD)" ]; then say '口令：你自己在 .env 里设的那个'
+else say "口令：$($D exec lingjueding cat /data/password.txt)"; fi
+say "手机打不开的话，去云服务器的安全组（防火墙）里放行 TCP $port。"

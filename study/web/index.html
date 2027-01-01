@@ -3,139 +3,66 @@
 <head>
 <meta charset="utf-8">
 <title>凌绝顶</title>
-<meta name="claude:search" content="手机上用的打卡计划小程序：今天的诗、一段学习和自己加的安排，点一下就盖章。画面是站在山顶看群山和云海，一只兔子坐在崖上读书，每学一天远处就多露出一座山。有月历日程、计时、登山进度，年、月、周各写一句目标。也叫打卡表、日程本、习惯追踪、study planner、habit tracker。">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:search" content="手机上用的打卡计划小程序：今天的诗、一段学习和自己加的安排，点一下就打卡。画面是站在山顶看落日、群山和云海，酒红色的暗调，学得越久云退得越低。有月历日程、资讯、计时、等高线登山进度，年、月、周各写一句目标。也叫打卡表、日程本、习惯追踪、study planner、habit tracker。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d070f">
+<meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="凌绝顶">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&family=Noto+Sans+SC:wght@400;500;700&display=swap" media="print" onload="this.media='all'">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10201f);--ink:light-dark(#14302f,#eaf4f1);--soft:light-dark(#56706e,#a3bab6);--line:light-dark(#dde9e7,#27403e);--tint:light-dark(#e6f2f0,#1c3432);--red:#c23a22;--mark:light-dark(#b23018,#ff8f74);--half:light-dark(#f0b3a3,#8f4a3a);--full:light-dark(#c23a22,#e2583c);--rim:light-dark(#9db5b2,#5d7b77)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC","PingFang SC","Hiragino Sans GB",sans-serif;overflow-x:clip;padding-bottom:96px;-webkit-tap-highlight-color:transparent}
-h1,h2,h3,.sf{font-family:"Noto Serif SC","Songti SC",serif;margin:0;line-height:1.25;text-wrap:balance}
-h1{font-size:34px;font-weight:900}h2{font-size:24px;font-weight:900}h3{font-size:19px;font-weight:600}p{margin:0}
-button,input{font:inherit;color:inherit}
-button{border:0;background:none;min-height:44px;cursor:pointer;padding:0}
-:is(button,a,input,summary):focus-visible{outline:3px solid var(--mark);outline-offset:2px}
-.w{max-width:620px;margin:auto;padding-inline:20px}
-.hero{position:relative;height:clamp(300px,43vh,380px);overflow:hidden}
-.hero>svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
-.hero .w{position:relative;height:100%;padding-top:22px}
-.hero .day{font-size:16px}
-#verse{position:absolute;left:20px;top:104px;writing-mode:vertical-rl;font:600 19px/1.75 "Noto Serif SC","Songti SC",serif;letter-spacing:.1em;margin:0;white-space:pre}
-.sheet{position:relative;margin-top:-22px;background:var(--bg);border-radius:22px 22px 0 0;padding-top:22px}
-.hey{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:6px}
-.hey span{color:var(--soft);flex:none}
-.item{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:6px;border-bottom:1px solid var(--line);min-height:72px}
-.item .ck{width:48px;height:56px;display:grid;place-items:center start}
-.item .ck svg{width:34px;height:34px;overflow:visible}
-.item .tx{text-align:left;padding:10px 0;overflow-wrap:anywhere}
-.item b{display:block;font-weight:500;font-size:17px}
-.item small{display:block;color:var(--soft);font-size:14px}
-.item.on b{color:var(--soft)}
-.ck rect{fill:none;stroke:var(--rim);stroke-width:1.8}.ck path{fill:none;stroke:var(--rim);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.on .ck rect{fill:var(--full);stroke:var(--full)}.on .ck path{stroke:#fff}.on .ck svg{transform:rotate(-6deg)}
-.hit svg{animation:hit .35s ease-in}@keyframes hit{0%{transform:scale(1.9) rotate(8deg);opacity:.2}70%{transform:scale(.9) rotate(-6deg);opacity:1}}
-.pill{background:var(--red);color:#fff;border-radius:22px;padding:0 18px;font-weight:700}
-.quiet{background:var(--tint);color:var(--mark);border-radius:22px;padding:0 16px;font-weight:500}
-.add{width:100%;text-align:left;color:var(--mark);padding:12px 0;font-weight:500}
-.sec{margin-top:30px}.sec>h2{margin-bottom:8px}.note{color:var(--soft);font-size:15px}
-.up{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
-.up time{color:var(--mark);font-weight:700}.up small{color:var(--soft);display:block;font-size:14px}
-nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);z-index:5}
-nav .w{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 72px;align-items:center;padding-block:6px 10px}
-nav a{display:grid;justify-items:center;gap:1px;color:var(--soft);text-decoration:none;font-size:13px;min-height:52px;align-content:center}
-nav a svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav a[aria-current]{color:var(--mark);font-weight:700}nav a[aria-current] svg{fill:var(--half)}
-#plus{width:54px;height:54px;border-radius:50%;background:var(--red);justify-self:end;display:grid;place-items:center}
-#plus svg{width:26px;stroke:#fff;stroke-width:2.6;stroke-linecap:round}
-.page{padding-top:24px}
-.mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.mh div{display:flex;gap:4px}.mh button{min-width:44px;color:var(--mark);font-size:16px;border-radius:22px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;row-gap:2px}
-.cal span{color:var(--soft);font-size:13px;padding-bottom:4px}
-.cal button{height:50px;position:relative;border-radius:14px;padding-bottom:10px}
-.cal button u{position:absolute;left:50%;top:3px;width:34px;height:34px;margin-left:-17px;border-radius:8px;z-index:-1;transform:rotate(-5deg)}
-.cal button{z-index:0}
-.cal .f{color:#fff;font-weight:700}.cal .h{font-weight:700}
-.cal .t{color:var(--mark);font-weight:900}.cal .t.f{color:#fff}
-.cal .s{background:var(--tint);box-shadow:inset 0 0 0 2px var(--mark)}
-.cal i{position:absolute;bottom:5px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#1f8a7a}
-.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0 4px}.nums b{display:block;font:900 36px/1.1 "Noto Serif SC",serif;color:var(--mark)}.nums span{color:var(--soft);font-size:14px}
-#chart{width:100%;max-width:480px;display:block;margin:8px auto 0}
-details{border-bottom:1px solid var(--line)}
-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:14px 0;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
-summary small{grid-column:1/-1;color:var(--soft);font-size:14px}summary span{color:var(--soft)}
-.now h3{color:var(--mark)}
-.tk{display:flex;gap:10px;width:100%;text-align:left;padding:9px 0}
-.tk::before{content:"";flex:none;width:20px;height:20px;margin-top:2px;border:2px solid var(--rim);border-radius:50%}
-.tk[aria-pressed=true]{color:var(--soft)}.tk[aria-pressed=true]::before{background:var(--full);border-color:var(--full);box-shadow:inset 0 0 0 3px var(--bg)}
-.tk small{display:block;color:var(--soft);font-size:14px}
-dialog{border:0;padding:0;color:var(--ink);background:var(--bg)}dialog::backdrop{background:#06181799}
-#form,#poemS,#goalS{width:min(100%,620px);max-width:none;margin:auto auto 0;border-radius:22px 22px 0 0;padding:24px 20px 28px;max-height:92%}
-form,#poemS>div{display:grid;gap:16px}
-label{display:grid;gap:6px;color:var(--soft);font-size:14px}
-input{width:100%;min-height:48px;border:1px solid var(--rim);border-radius:12px;background:var(--bg);color:var(--ink);padding:0 14px;font-size:17px;-webkit-appearance:none;appearance:none}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border:1px solid var(--rim);border-radius:22px;padding:0 16px}.chips [aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.end{display:flex;gap:10px;flex-wrap:wrap}.end .pill{flex:1 1 140px;min-height:50px;border-radius:25px}
-.txt{color:var(--mark);padding:0 10px}
-#focus{width:100%;height:100%;max-width:none;max-height:none;background:#123b45;color:#fff;text-align:center}
-#focus .in{min-height:100%;display:grid;align-content:center;justify-items:center;gap:16px;padding:20px;max-width:480px;margin:auto}
-#focus svg{width:190px;height:190px}#clock{font:900 72px/1 "Noto Serif SC",serif;font-variant-numeric:tabular-nums}
-#focus .chips button{border-color:#ffffff80}#focus .txt{color:#ffd2c4}#focus .pill{min-width:200px;min-height:52px;border-radius:26px}
-#focus p{color:#cfe4e4}
-#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#14302f;color:#fff;border-radius:22px;padding:4px 18px;display:flex;gap:12px;align-items:center;z-index:9;width:max-content;max-width:calc(100% - 32px);min-height:44px}#toast button{color:#ffb8a6;font-weight:700}
-#sync{color:var(--soft);font-size:14px;padding-top:12px}#sync:empty{display:none}
-.goal{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;width:100%;text-align:left;padding:14px 0;border-bottom:1px solid var(--line);align-items:baseline}.goal b{color:var(--mark);font-family:"Noto Serif SC","Songti SC",serif}.goal i{font-style:normal;color:var(--soft)}
-#week{display:block;width:100%;text-align:left;background:var(--tint);border-radius:12px;padding:10px 14px;margin:6px 0 4px}#week span{color:var(--soft);margin-right:8px}
-.drift{animation:dr 60s ease-in-out infinite alternate}@keyframes dr{to{transform:translateX(46px)}}
-.ear{transform-origin:14px 0;animation:ear 5s infinite}@keyframes ear{0%,90%,100%{transform:none}94%{transform:rotate(9deg)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}.drift{transform:none}}
-</style>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="wine" x2="0" y2="1"><stop stop-color="#c62d4b"/><stop offset="1" stop-color="#861530"/></linearGradient></defs></svg>
 <main>
 <section id="v-today">
-  <div class="hero"><svg id="scene" viewBox="0 0 400 360" preserveAspectRatio="xMidYMax meet" aria-hidden="true"></svg>
-    <div class="w" id="sky"><h1 id="date"></h1><p class="day" id="nine"></p><p id="verse">会当凌绝顶
+  <div class="hero"><img id="scene" alt="" decoding="async">
+    <div class="w"><p id="wk"></p><h1 id="date"></h1><p id="how"></p><p id="verse" aria-label="会当凌绝顶，一览众山小">会当凌绝顶
 一览众山小</p></div></div>
-  <div class="sheet"><div class="w">
+  <div class="w body">
     <div class="hey"><h2 id="hey"></h2><span id="prog"></span></div>
     <button id="week"></button>
+    <button id="hot" hidden></button>
     <div id="list"></div>
-    <button class="add" id="add1">＋ 加一条今天的安排</button>
+    <button class="add" id="add1">加一条今天的安排</button>
     <div class="sec" id="soon"></div>
     <p id="sync" role="status"></p>
-  </div></div>
+  </div>
 </section>
 <section id="v-plan" class="page w" hidden>
-  <div class="mh"><h1 id="month"></h1><div><button id="mp" aria-label="上个月">‹</button><button id="mt">今天</button><button id="mn" aria-label="下个月">›</button></div></div>
+  <div class="mh"><h1 id="month"></h1><div><button id="mp" aria-label="上个月"><svg viewBox="0 0 24 24"><path d="M14.500 5.500 8 12l6.500 6.500"/></svg></button><button id="mt">今天</button><button id="mn" aria-label="下个月"><svg viewBox="0 0 24 24"><path d="M9.500 5.500 16 12l-6.500 6.500"/></svg></button></div></div>
   <div class="cal" id="cal"></div>
-  <div class="sec"><h2 id="selT"></h2><p class="note" id="selN"></p><div id="selL"></div><button class="add" id="add2">＋ 在这天加一条</button></div>
+  <div class="sec"><h2 id="selT"></h2><p class="note" id="selN"></p><div id="selL"></div><button class="add" id="add2">在这天加一条</button></div>
   <div class="sec" id="next"></div>
 </section>
+<section id="v-news" class="page w" hidden>
+  <h1 id="nT"></h1>
+  <div class="nb"><p class="note" id="nState" role="status"></p><button id="nGo">现在查一次</button></div>
+  <div id="nPast"></div>
+  <div class="chips" id="nTab"></div>
+  <div id="nList"></div>
+  <div class="sec"><h2>自己去看</h2><p class="note">拿不准的时候，以官网为准。</p><div class="lk" id="nLk" style="margin-top:12px"></div></div>
+  <div class="sec" id="nBell"><h2>公告一出，手机就响</h2><p class="note">先在 App Store 装免费的 Bark，打开后复制里面那条测试链接，粘贴到这里。存好会马上发一条试试。</p>
+    <form id="bf" class="two" style="grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-top:10px"><label>Bark 链接<input id="b-k" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.day.app/…"></label><button class="go" type="submit">存好</button></form><p class="note" id="bN" role="status" style="margin-top:8px"></p></div>
+</section>
 <section id="v-climb" class="page w" hidden>
-  <h1 id="cT"></h1>
-  <svg id="chart" viewBox="0 0 400 420" role="img" aria-label="登山进度，学一天上一级台阶"></svg>
+  <p class="note" id="cK">现在的海拔</p>
+  <h1 class="alt"><b id="cH"></b>米</h1>
+  <p class="note" id="cT"></p>
+  <svg id="map" role="img" aria-label="上山路线，学一天往上走一段"></svg>
   <div class="nums" id="nums"></div>
-  <p class="note">学一天上一级，六十级到山顶。哪天没学就停在原地，不会往下掉。</p>
+  <p class="note">学一天，上 25 米半；六十天，就是泰山极顶的 1533 米。哪天没学就停在原地，不会往下掉。每学满十五天，首页的云海会退一层，露出更多的山。</p>
   <div class="sec"><h2>往哪儿走</h2><p class="note">年、月、周各写一句就够，点一下能改。</p><div id="goals"></div></div>
   <div class="sec" id="stBox"><h2 id="stT"></h2><p class="note">以前学过的直接勾掉。日期是大致范围，落下不补，接着学下一讲。</p><div id="stages"></div></div>
-  <div class="sec"><h2>让抖音难打开一点</h2><p class="note">改三个设置，做一次就行。</p><div id="setup"></div></div>
+  <div class="sec" id="suBox"><h2 id="suT"></h2><p class="note" id="suN"></p><div id="setup"></div></div>
 </section>
 </main>
-<nav aria-label="主导航"><div class="w">
-  <a href="#today"><svg viewBox="0 0 24 24"><path d="M4 5.5C7 4 10 4.500 12 6.500c2-2 5-2.500 8-1V18c-3-1.500-6-1-8 1-2-2-5-2.500-8-1zM12 6.500V19"/></svg>今天</a>
-  <a href="#plan"><svg viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7"/></svg>日程</a>
-  <a href="#climb"><svg viewBox="0 0 24 24"><path d="M2.500 19.500 9 7l4 7 2.500-4 6 9.500zM9 7V3l4 1.500L9 6"/></svg>登顶</a>
-  <button id="plus" aria-label="加安排"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-</div></nav>
+<nav aria-label="主导航"><div class="w"><a href="#today">今天</a><a href="#plan">日程</a><button id="plus" aria-label="加安排"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button><a href="#news">资讯<i id="dot" hidden></i></a><a href="#climb">登顶</a></div></nav>
 
-<dialog id="form" aria-labelledby="fT"><form id="ff">
+<dialog id="form" class="bot" aria-labelledby="fT"><form id="ff">
   <h2 id="fT"></h2>
   <label>要做什么<input id="f-t" maxlength="60" autocomplete="off" placeholder="比如：晚上散步半小时"></label>
   <div class="chips" id="f-q"></div>
@@ -143,254 +70,12 @@ input{width:100%;min-height:48px;border:1px solid var(--rim);border-radius:12px;
   <div class="chips" id="f-r"></div>
   <div class="end"><button class="pill" type="submit">存好</button><button class="txt" type="button" id="f-x">删掉</button><button class="txt" type="button" data-close>取消</button></div>
 </form></dialog>
-<dialog id="poemS"><div><h2 id="pT"></h2><p class="sf" id="pL" style="font-size:20px;color:var(--mark)"></p><p id="pN"></p><div class="end"><button class="pill" data-close>知道了</button><button class="txt" id="pSkip">这首学过了，换一首</button></div></div></dialog>
-<dialog id="goalS" class="bot"><form id="gf"><h2 id="gT"></h2><label id="gL">只写一句<input id="g-t" maxlength="40" autocomplete="off"></label><div class="end"><button class="pill" type="submit">存好</button><button class="txt" type="button" data-close>取消</button></div></form></dialog>
-<dialog id="focus"><div class="in"><svg id="fr" viewBox="-60 -75 120 180" aria-hidden="true"></svg><div><p id="fK"></p><h2 id="fS"></h2></div><div id="clock" role="timer"></div><div class="chips" id="fm"></div><p id="fH"></p><button class="pill" id="fg"></button><div class="end"><button class="txt" id="fn">这一讲全学完了</button><button class="txt" data-close>先收起来</button></div></div></dialog>
+<dialog id="poemS" class="bot" aria-labelledby="pT"><div><p class="note" id="pT"></p><p class="sf" id="pL"></p><p id="pN"></p><div class="end"><button class="pill" data-close>知道了</button><button class="txt" id="pSkip">这首学过了，换一首</button></div></div></dialog>
+<dialog id="goalS" class="bot" aria-labelledby="gT"><form id="gf"><h2 id="gT"></h2><label>只写一句<input id="g-t" maxlength="40" autocomplete="off"></label><div class="end"><button class="pill" type="submit">存好</button><button class="txt" type="button" data-close>取消</button></div></form></dialog>
+<dialog id="focus" aria-labelledby="fS"><img id="fbg" alt=""><div><div class="in"><div><p id="fK"></p><h2 id="fS"></h2></div><div id="clock" role="timer"></div><div class="chips" id="fm"></div><p id="fH"></p><button class="pill" id="fg" autofocus></button><div class="end"><button class="txt" id="fn">这一讲全学完了</button><button class="txt" data-close>先收起来</button></div></div></div></dialog>
 <div id="toast" role="status" hidden></div>
-
 <script src="plan.js"></script>
-<script>
-{
-const PLAN={name:'学习',stages:[],...(window.PLAN||{})};
-const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,'0');
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const key=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const at=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
-const shift=(k,n)=>{const d=at(k);d.setDate(d.getDate()+n);return key(d)};
-const today=()=>{const d=new Date();if(d.getHours()<4)d.setDate(d.getDate()-1);return key(d)};
-const gap=(a,b)=>Math.round((at(b)-at(a))/864e5);
-const WK='日一二三四五六',BEGIN=PLAN.begin||'2027-01-01',TOP=60;
-const md=k=>{const d=at(k);return d.getMonth()+1+' 月 '+d.getDate()+' 日'},wd=k=>'周'+WK[at(k).getDay()];
-const near=k=>['今天','明天','后天'][gap(T,k)]||(at(k).getMonth()+1+'/'+at(k).getDate());
-const POEMS=`9 上官仪《入朝洛堤步月》|16 柳永《甘草子》秋暮|18 钱惟演《玉楼春》|19 苏味道《正月十五日夜》|20 陈尧佐《踏莎行》|21 王勃《滕王阁诗》|22 潘阆《酒泉子》长忆西湖|23 王勃《送杜少府之任蜀川》|24 柳永《蝶恋花》伫倚危楼风细细|25 王勃《山中》|26 柳永《卜算子慢》|27 杨炯《从军行》|28 宋祁《木兰花》|29 张说《蜀道后期》|30 叶清臣《贺圣朝·留别》|31 宋之问《题大庾岭北驿》|32 柳永《少年游》长安古道马迟迟|33 宋之问《渡汉江》|34 柳永《少年游》参差烟树霸陵桥|35 沈佺期《独不见》|36 李冠《蝶恋花·春暮》|37 陈子昂《燕昭王》|38 梅尧臣《苏幕遮·草》|39 陈子昂《登幽州台歌》|40 晏殊《破阵子》|41 陈子昂《送魏大从军》|42 晏殊《踏莎行》|43 陈子昂《春夜别友人》|44 欧阳修《生查子》|45 贺知章《咏柳》|46 张先《相思令》|47 贺知章《回乡偶书二首》|48 柳永《忆帝京》|49 王湾《次北固山下》|50 欧阳修《采桑子》|51 张九龄《感遇十二首（其一）》|52 柳永《鹤冲天》|53 张九龄《湖口望庐山瀑布水》|54 张先《醉垂鞭》|55 张九龄《望月怀远》|56 张先《一丛花令》|57 王之涣《登鹳雀楼》|58 张先《蝶恋花》|59 王之涣《凉州词》|60 张先《天仙子》|61 孟浩然《秋登万山寄张五》|62 张先《千秋岁》|63 孟浩然《夏日南亭怀辛大》|64 张先《木兰花》|65 孟浩然《夜归鹿门歌》|66 张先《浣溪沙》|67 孟浩然《望洞庭湖赠张丞相》|68 张先《青门引》|69 孟浩然《留别王维》|70 晏殊《浣溪沙》一曲新词酒一杯|71 孟浩然《晚泊浔阳望庐山》|72 晏殊《浣溪沙》一向年光有限身|73 孟浩然《题义公禅房》|74 晏殊《蝶恋花》|75 孟浩然《过故人庄》|76 晏殊《清平乐》金风细细|77 孟浩然《岁暮归南山》|78 晏殊《清平乐》红笺小字`.split('|').map(s=>{const i=s.indexOf(' ');return{n:+s.slice(0,i),t:s.slice(i+1)}});
-const STAGES=PLAN.stages.map(g=>({...g,steps:(g.steps||[]).map((t,i)=>({k:g.id+(i+1),t,s:g.t}))})),STEPS=STAGES.flatMap(g=>g.steps);
-const LINES={9:'鹊飞山月曙，蝉噪野风秋',19:'火树银花合，星桥铁锁开',21:'闲云潭影日悠悠，物换星移几度秋',23:'海内存知己，天涯若比邻',24:'衣带渐宽终不悔，为伊消得人憔悴',25:'长江悲已滞，万里念将归',27:'宁为百夫长，胜作一书生',28:'绿杨烟外晓寒轻，红杏枝头春意闹',33:'近乡情更怯，不敢问来人',39:'念天地之悠悠，独怆然而涕下',45:'不知细叶谁裁出，二月春风似剪刀',49:'海日生残夜，江春入旧年',55:'海上生明月，天涯共此时',57:'欲穷千里目，更上一层楼',70:'无可奈何花落去，似曾相识燕归来',75:'待到重阳日，还来就菊花'};
-const SETUP=[['a','抖音挪到最后一屏的文件夹里，关掉通知','设置 → 通知 → 抖音 → 关'],['b','给抖音设每天的时间上限','设置 → 屏幕使用时间 → App 限额，先定一小时'],['c','把这一页放到抖音原来的位置','用 Safari 打开，分享 → 添加到主屏幕']];
-const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-
-let T=today(),sel=T,mon=T.slice(0,7),tab='today',edit=null,rep='',timer=ls.get('jj-timer',null),len=10,toastT=0;
-const LK={days:'jj-data',items:'jj-items',goals:'jj-goals'},S=Object.fromEntries(Object.entries(LK).map(([c,k])=>[c,ls.get(k,{})]));
-let dbp=null,chain=Promise.resolve(),pending=0;const last={};
-const sync=s=>$('sync').textContent=s;
-const add=(a,x)=>[...new Set([...(a||[]),x])],cut=(a,x)=>(a||[]).filter(y=>y!==x);
-function put(col,id,fn){
-  const v=fn({...(S[col][id]||{})}),o={...S[col]};if(v)o[id]=v;else delete o[id];
-  S[col]=o;ls.set(LK[col],o);draw();pending++;
-  chain=chain.then(async()=>{
-    const db=await dbp;if(!db){sync('已记在这台手机上，换设备看不到。');return}
-    const go=async()=>{const r=db.doc(col+'/'+id),s=await r.get(),n=fn({...(s.exists?s.data():{})});n?await r.set(n):await r.delete()};
-    try{await go()}catch(e){if(e?.code!=='unavailable')throw e;await new Promise(r=>setTimeout(r,900));await go()}
-    sync('');
-  }).catch(()=>sync('刚才那一下只记在了这台手机上，没有同步。')).finally(()=>{pending--;if(!pending)setTimeout(()=>{if(!pending)Object.keys(last).forEach(take)},500)});
-}
-const take=col=>{const s=last[col];if(!s)return;delete last[col];S[col]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));ls.set(LK[col],S[col]);draw()};
-const save=(k,fn)=>put('days',k,fn);
-
-const all=f=>new Set(Object.values(S.days).flatMap(d=>d[f]||[]));
-const nextPoem=()=>{const s=all('poems');return POEMS.find(p=>!s.has(p.n))},nextStep=()=>{const s=all('steps');return STEPS.find(p=>!s.has(p.k))};
-const rest=k=>at(k).getDay()===0||k===BEGIN;
-const poemOn=k=>{const d=S.days[k]||{};return !!(d.review||d.poems?.length)},studyOn=k=>!!S.days[k]?.study;
-const doneOn=(i,k)=>i.rep?(S.days[k]?.done||[]).includes(i.id):!!i.done;
-const list=()=>Object.entries(S.items).map(([id,i])=>({...i,id})).filter(i=>/^\d{4}-\d\d-\d\d$/.test(i.d));
-const byTime=(a,b)=>(a.h||'99')<(b.h||'99')?-1:1;
-const on=k=>list().filter(i=>i.rep==='day'?k>=i.d:i.rep==='week'?k>=i.d&&at(k).getDay()===at(i.d).getDay():i.d===k).sort(byTime);
-const anyOn=k=>(S.days[k]?.done||[]).length>0||list().some(i=>!i.rep&&i.done===k);
-const level=k=>poemOn(k)&&studyOn(k)?2:poemOn(k)||studyOn(k)||anyOn(k)?1:0;
-
-function tickPoem(k){const was=poemOn(k),p=nextPoem(),r=rest(k)||!p;save(k,d=>was?{...d,review:false,poems:[]}:r?{...d,review:true}:{...d,poems:add(d.poems,p.n)})}
-function tickStudy(k){const v=!studyOn(k);save(k,d=>({...d,study:v}))}
-function tickItem(id,k){const i=S.items[id];if(!i)return;
-  if(i.rep){const w=doneOn({...i,id},k);save(k,d=>({...d,done:w?cut(d.done,id):add(d.done,id)}))}
-  else{const v=i.done?'':T;put('items',id,x=>({...x,done:v}))}}
-function toggleStep(k){const ids=Object.keys(S.days).filter(i=>(S.days[i].steps||[]).includes(k));ids.length?ids.forEach(i=>save(i,d=>({...d,steps:cut(d.steps,k)}))):save('known',d=>({...d,steps:add(d.steps,k)}))}
-
-const SEAL='<svg viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="2" width="30" height="30" rx="7"/><path d="M7 24l7-12 5 7 3-4 5 9z"/></svg>';
-const bunny=happy=>`<ellipse cy="96" rx="54" ry="7" fill="#00000026"/>
-<path d="M-15 2C-36-34-33-66-20-67S-3-36-3-3Z" fill="#fff"/><path d="M-15-6C-28-34-26-56-20-57S-8-34-8-8Z" fill="#f7b5c0"/>
-<g class="ear"><path d="M3-3C3-36 7-67 20-67S36-34 15 2Z" fill="#f3e9ee"/><path d="M8-8C8-34 13-57 20-57S28-34 15-6Z" fill="#f0a3b1"/></g>
-<path d="M-38 95C-47 54-28 36 0 36S47 54 38 95Z" fill="#fff"/><path d="M14 38C38 44 45 64 38 95H8C26 78 26 56 14 38Z" fill="#e9dbe3"/>
-<ellipse cy="15" rx="33" ry="27" fill="#fff"/><path d="M14-9A33 27 0 0 1 12 40C26 28 26 4 14-9Z" fill="#f1e5eb"/>
-<path d="${happy?'M-18 16q5-7 10 0M8 16q5-7 10 0':'M-18 14q5 5 10 0M8 14q5 5 10 0'}" fill="none" stroke="#3a222b" stroke-width="2.600" stroke-linecap="round"/>
-<ellipse cx="-20" cy="24" rx="5.500" ry="3.400" fill="#f9b9c4"/><ellipse cx="20" cy="24" rx="5.500" ry="3.400" fill="#f5aab8"/>
-<path d="M-3 21h6l-3 3.500zM0 24.500q-3 4-6 2M0 24.500q3 4 6 2" fill="#d8607a" stroke="#b04a62" stroke-width="1.200" stroke-linecap="round"/>
-<path d="M-27 37Q0 52 27 37L25 48Q0 61-25 48Z" fill="#c4203f"/><path d="M14 50l12 3-3 24-11-4z" fill="#a3152f"/>
-<path d="M-36 66Q-16 62 0 71Q16 62 36 66V92Q16 88 0 97Q-16 88-36 92Z" fill="#1f6f78"/><path d="M-32 64Q-14 60 0 69V92Q-14 84-32 87Z" fill="#fffdf6"/><path d="M32 64Q14 60 0 69V92Q14 84 32 87Z" fill="#ece4da"/>
-<path d="M-26 70q10-2 20 3M-26 76q10-2 20 3M8 73q9-5 18-3M8 79q9-5 18-3" fill="none" stroke="#b7a9a4" stroke-width="1.400"/>
-<ellipse cx="-34" cy="76" rx="7" ry="6" fill="#fff"/><ellipse cx="34" cy="76" rx="7" ry="6" fill="#f1e5eb"/>`;
-/* 天色：天顶、天边、山顶、山腰、云、文字、崖石 */
-const SKY={dawn:['#f4a27c','#ffe9cf','#2d6f8e','#5fae9a','#fff3e6','#4a2418','#1f5a63'],day:['#7cc3d8','#eef7ee','#22689b','#4fa88c','#ffffff','#0e3644','#1c5d68'],dusk:['#463a72','#f2a07c','#2f4a7d','#7a7fa5','#ffdccb','#fff','#223a5c'],night:['#0c1a33','#31557a','#1d4468','#35707c','#a9c6d6','#fff','#12303f']};
-const rnd=i=>{const x=Math.sin(i*127.1+11.7)*43758.5453;return x-Math.floor(x)};
-const peak=(x,y,w,h,g)=>`<path d="M${x-w} ${y}Q${x-w*.5} ${y-h*.3} ${x-w*.24} ${y-h*.74}Q${x-w*.1} ${y-h} ${x} ${y-h}Q${x+w*.12} ${y-h*.96} ${x+w*.24} ${y-h*.66}T${x+w*.56} ${y-h*.34} ${x+w} ${y}Z" fill="url(#${g})"/><path d="M${x} ${y-h}Q${x+w*.12} ${y-h*.96} ${x+w*.24} ${y-h*.66}T${x+w*.56} ${y-h*.34} ${x+w} ${y}H${x+w*.2}Q${x+w*.16} ${y-h*.5} ${x} ${y-h}Z" fill="#082c44" opacity=".22"/>`;
-const cloud=(y,s,c,o,k)=>{let d=`M-1420 ${y}`,x=-1420,i=0;while(x<1820){const w=34+rnd(i+s)*64;d+=`a${w/1.7} ${w/4.6} 0 0 1 ${w} ${(rnd(i*3+s)-.5)*5}`;x+=w;i++}return`<path class="${k}" d="${d}V380H-1420Z" fill="${c}" opacity="${o}"/>`};
-const LAY=[[236,15,30,9,15],[262,20,40,18,20],[294,28,56,26,26],[330,40,74,34,30]];
-/* 每学一天，远处多露出一座山 */
-const HILLS=Array.from({length:76},(_,i)=>{const l=i%4,[y,h,H,w,W]=LAY[l];return{l,x:Math.round((i*149.3+rnd(i)*40)%430-14),y:y+6,w:w+rnd(i+50)*W,h:h+rnd(i+90)*(H-h)*(i<12?1:.8)}});
-const FARS=Array.from({length:110},(_,i)=>{const l=i%3,[y,h,H,w,W]=LAY[l],a=rnd(i+300);return{l,x:i%2?440+a*1300:-40-a*1300,y:y+6,w:w+rnd(i+400)*W,h:h+rnd(i+500)*(H-h)}});
-const pad5=(x,y,w,c)=>`<path d="M${x-w} ${y}Q${x-w*.8} ${y-w*.3} ${x-w*.4} ${y-w*.27}Q${x} ${y-w*.55} ${x+w*.4} ${y-w*.27}Q${x+w*.8} ${y-w*.3} ${x+w} ${y}Q${x} ${y+w*.16} ${x-w} ${y}Z" fill="${c}"/><path d="M${x-w*.7} ${y-w*.14}Q${x-w*.3} ${y-w*.3} ${x+w*.1} ${y-w*.3}" stroke="#8fd0a8" stroke-width="2" fill="none" opacity=".55" stroke-linecap="round"/>`;
-let sk='';
-function scene(tot,happy){
-  const h=new Date().getHours(),n=h<5||h>=19?'night':h<9?'dawn':h<16?'day':'dusk',c=SKY[n],id=n+tot+happy;if(id===sk)return;sk=id;
-  $('sky').style.color=c[5];
-  const see=[...HILLS.slice(0,12+Math.min(tot,64)),...FARS];
-  const lay=l=>see.filter(p=>p.l===l).sort((a,b)=>b.h-a.h).map(p=>peak(p.x,p.y,p.w,p.h,'h'+l)).join('');
-  const grad=[.55,.35,.15,0].map((m,l)=>`<linearGradient id="h${l}" x2="0" y2="1"><stop stop-color="color-mix(in srgb,${c[1]} ${m*100}%,${c[2]})"/><stop offset=".55" stop-color="color-mix(in srgb,${c[1]} ${m*100}%,${c[3]})"/><stop offset="1" stop-color="${c[4]}"/></linearGradient>`).join('');
-  const orb=n==='night'?'<path d="M150 84A30 30 0 1 0 170 132 26 26 0 1 1 150 84Z" fill="#fff3c9"/>':`<circle cx="142" cy="${n==='day'?96:n==='dusk'?196:186}" r="${n==='day'?24:38}" fill="${n==='day'?'#fffdf0':'#fff0c8'}" opacity=".3"/><circle cx="142" cy="${n==='day'?96:n==='dusk'?196:186}" r="${n==='day'?17:27}" fill="${n==='day'?'#fffdf0':n==='dusk'?'#ffd98f':'#fff6dc'}"/>`;
-  const stars=n==='night'?Array.from({length:40},(_,i)=>`<circle cx="${Math.round(rnd(i+7)*1400-500)}" cy="${Math.round(rnd(i+70)*170)}" r="${.7+rnd(i+5)}" fill="#fff"/>`).join(''):'';
-  $('scene').innerHTML=`<defs><linearGradient id="sg" x2="0" y2="1"><stop stop-color="${c[0]}"/><stop offset=".72" stop-color="${c[1]}"/></linearGradient>${grad}<linearGradient id="rk" x2="0" y2="1"><stop stop-color="${c[3]}"/><stop offset=".22" stop-color="${c[6]}"/><stop offset="1" stop-color="#0d3440"/></linearGradient></defs>
-<rect x="-1420" y="-140" width="3240" height="520" fill="url(#sg)"/>${stars}${orb}
-${lay(0)}${cloud(236,1,c[4],.72,'')}${lay(1)}${cloud(264,40,c[4],.78,'drift')}${lay(2)}
-<g fill="none" stroke="${n==='night'||n==='dusk'?'#fff':'#17404c'}" stroke-width="2" stroke-linecap="round"><path d="M66 250q6-7 11 0q5-7 11 0M96 236q4-5 8 0q4-5 8 0M40 232q4-5 8 0q4-5 8 0"/></g>
-${cloud(298,80,c[4],.85,'drift')}${lay(3)}
-<path d="M138 380Q150 330 160 318 160 296 174 288 172 272 186 266 230 258 280 261 330 256 372 262 388 268 392 284 412 294 420 312 452 330 470 380Z" fill="url(#rk)"/>
-<path d="M186 266Q196 290 186 318T196 380M230 261Q222 290 236 316T230 380M300 261Q312 288 302 322T316 380M360 262Q356 292 372 318T376 380" fill="none" stroke="#082c36" stroke-width="2.500" opacity=".5"/><path d="M174 288Q172 272 186 266 230 258 280 261 330 256 372 262 388 268 392 284" fill="none" stroke="#e5c16c" stroke-width="2"/>
-<path d="M196 264L199 212Q212 204 225 212L228 263Z" fill="#8b9a98"/><path d="M216 207Q222 208 225 212L228 263H219Z" fill="#6b7b7a"/><g fill="#c23a22" font-family="'Noto Serif SC','Songti SC',serif" font-weight="900" font-size="17" text-anchor="middle"><text x="211" y="232">绝</text><text x="211" y="252">顶</text></g>
-<path d="M350 264C342 232 362 210 350 178S356 142 348 118" fill="none" stroke="#4a2f2a" stroke-width="10" stroke-linecap="round"/><path d="M353 204C336 192 318 190 300 190M352 168C368 158 378 156 392 156" fill="none" stroke="#4a2f2a" stroke-width="5" stroke-linecap="round"/>
-${pad5(306,192,38,'#1e6b58')}${pad5(390,158,32,'#17594b')}${pad5(372,128,34,'#1e6b58')}${pad5(330,140,34,'#237862')}${pad5(350,108,30,'#2a8a70')}
-<g transform="translate(268 181) scale(.84)">${bunny(happy)}</g>
-${cloud(344,120,c[4],.9,'drift')}`;
-  $('fr').innerHTML=bunny(false);
-}
-/* 登山图：六十级台阶 */
-const VTX=[[64,392],[306,352],[112,306],[280,262],[140,222],[256,184],[166,150],[232,120],[200,86]];
-const STAIR=(()=>{const seg=VTX.slice(1).map((v,i)=>Math.hypot(v[0]-VTX[i][0],v[1]-VTX[i][1])),L=seg.reduce((a,b)=>a+b);return Array.from({length:TOP},(_,i)=>{let d=L*(i+1)/TOP,j=0;while(j<seg.length-1&&d>seg[j])d-=seg[j++];const t=Math.min(1,d/seg[j]),a=VTX[j],b=VTX[j+1];return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,1-i/TOP*.5]})})();
-let ck='';
-function climb(tot){if(ck===''+tot)return;ck=''+tot;const n=Math.min(tot,TOP),[x,y,z]=n?STAIR[n-1]:[40,398,1];
-  const m=(a,b,w,h)=>peak(a,b,w,h,'mb');
-  $('chart').innerHTML=`<defs><linearGradient id="ma" x2="0" y2="1"><stop stop-color="#1f6a98"/><stop offset=".5" stop-color="#3f9c86"/><stop offset="1" stop-color="#9ccdb4"/></linearGradient><linearGradient id="mb" x2="0" y2="1"><stop stop-color="#8fc0cf"/><stop offset="1" stop-color="#dcefe9"/></linearGradient><clipPath id="mc"><rect width="400" height="420" rx="18"/></clipPath></defs>
-<g clip-path="url(#mc)"><rect width="400" height="420" fill="#e9f4f2"/><circle cx="318" cy="76" r="26" fill="#e2583c"/>${m(40,330,90,170)}${m(372,330,100,150)}${m(320,350,70,110)}
-<path d="M-20 420Q30 372 62 322 70 270 108 236 118 190 146 158 160 110 184 84 200 64 216 84 240 112 252 150 286 186 292 232 326 270 338 320 372 368 430 420Z" fill="url(#ma)"/><path d="M200 74Q216 84 216 84 240 112 252 150 286 186 292 232 326 270 338 320 372 368 430 420H300Q300 330 262 270T216 140Q214 100 200 74Z" fill="#082c44" opacity=".2"/>
-<g fill="#fff" opacity=".8"><ellipse cx="52" cy="300" rx="58" ry="11"/><ellipse cx="90" cy="290" rx="34" ry="9"/><ellipse cx="346" cy="224" rx="54" ry="10"/><ellipse cx="312" cy="215" rx="28" ry="8"/><ellipse cx="104" cy="178" rx="36" ry="7"/></g>
-${STAIR.map(([a,b,s],i)=>`<rect x="${a-8*s}" y="${b-3*s}" width="${16*s}" height="${6.5*s}" rx="1.500" fill="${i<n?'#ffd66b':'#eef6f2'}" opacity="${i<n?1:.55}"/>`).join('')}
-<path d="M200 80V44" stroke="#4a2f2a" stroke-width="3" stroke-linecap="round"/><path d="M201 44q14-6 26 1-10 4-4 12-12-4-22 2z" fill="#c23a22"/>
-<g transform="translate(${x} ${y-34*z*.9}) scale(${.34*z+.06})">${bunny(tot>0)}</g></g>`}
-
-const row=(id,o,t,s,x='',act='')=>`<div class="item ${o?'on':''}"><button class="ck" id="c-${id}" data-ck="${id}" aria-pressed="${!!o}" aria-label="打卡：${esc(t)}">${SEAL}</button><button class="tx" id="t-${id}" data-tx="${id}"><b>${esc(t)}</b><small>${esc(s)}</small></button>${x?`<button class="quiet" id="x-${id}" data-x="${act}">${x}</button>`:''}</div>`;
-function core(k){
-  const d=S.days[k]||{},p=nextPoem(),s=nextStep(),po=poemOn(k),r=rest(k),g=(d.poems||[]).map(n=>POEMS.find(x=>x.n===n)?.t).join('、');
-  return row('poem|'+k,po,g||(r?(k===BEGIN?'元旦，翻两首旧诗':'把这周的诗翻一遍'):p?p.t:'翻一首喜欢的诗'),po?'读过了':r?'翻几张就算，不翻也行':(LINES[p?.n]?LINES[p.n]+'。':'')+'读两遍，3 分钟')
-    +row('study|'+k,studyOn(k),s?s.s+'：'+s.t:STEPS.length?'只看错题':PLAN.name,studyOn(k)?'学过了，有劲可以再来一轮':'学 10 分钟就算',k===T?(timer?'计时中':'开始'):'','focus');
-}
-const sub=i=>[i.h,i.rep==='day'?'每天':i.rep==='week'?'每'+wd(i.d):''].filter(Boolean).join(' · ')||'全天';
-const mine=(a,k)=>a.map(i=>row(i.id+'|'+k,doneOn(i,k),i.t,!i.rep&&i.d<T&&k===T?md(i.d)+'留下的，点开可以改期':sub(i))).join('');
-const late=()=>list().filter(i=>!i.rep&&i.d<T&&(!i.done||i.done===T)&&gap(i.d,T)<15).sort((a,b)=>a.d<b.d?-1:1);
-function soon(n){const a=[];list().forEach(i=>{if(i.rep==='day'||i.done)return;let k=i.d;if(i.rep)while(k<=T)k=shift(k,7);if(k>T)a.push({...i,k})});
-  a.sort((x,y)=>x.k===y.k?byTime(x,y):x.k<y.k?-1:1);
-  return a.length?a.slice(0,n).map(i=>`<button class="up" id="n-${i.id}" data-go="${i.k}"><time>${near(i.k)}</time><span>${esc(i.t)}<small>${wd(i.k)}${i.h?' '+esc(i.h):''}</small></span></button>`).join(''):'<p class="note">还没有。点右下角的 ＋ 就能加。</p>'}
-
-function draw(){
-  const f=document.activeElement?.id,h=new Date().getHours();
-  const went=new Set([...Object.keys(S.days),...list().map(i=>i.done)].filter(k=>/^\d/.test(k||'')&&k<=T&&level(k))),tot=went.size;
-  $('date').textContent=md(T);$('nine').textContent=wd(T)+(tot>=TOP?'，到山顶了':tot?`，已登 ${tot} 级`:'，从第一级开始');
-  const a=[...late(),...on(T)],total=a.length+2,dn=a.filter(i=>doneOn(i,T)).length+poemOn(T)+studyOn(T),yes=level(shift(T,-1)),y2=shift(T,-1)>=BEGIN;
-  const done2=poemOn(T)&&studyOn(T);
-  $('hey').textContent=dn>=total?'都做完了，安心去玩吧':done2?'最要紧的两件做完了':dn?'上了一级，再来一件？':h>=22||h<4?'不早了，十分钟就睡':y2&&!yes?'回来就好，接着来':'我先翻开书了，你来吗';
-  $('prog').textContent=dn+' / '+total;
-  const wg=goal('w');$('week').innerHTML=`<span>这周只盯</span>${wg?esc(wg):'写一句，点这里'}`;
-  $('list').innerHTML=core(T)+mine(a,T);
-  $('soon').innerHTML='<h2>接下来</h2>'+soon(3);
-  scene(tot,done2);
-  /* 日程 */
-  const[Y,M]=mon.split('-').map(Number),d0=new Date(Y,M-1,1),cnt=new Date(Y,M,0).getDate();
-  $('month').textContent=`${Y} 年 ${M} 月`;
-  $('cal').innerHTML=[...WK].map(x=>`<span>${x}</span>`).join('')+'<span></span>'.repeat(d0.getDay())+Array.from({length:cnt},(_,i)=>{const k=mon+'-'+pad(i+1),l=level(k),ev=on(k).some(x=>x.rep!=='day');
-    return`<button id="d-${k}" data-d="${k}" class="${l===2?'f':l?'h':''} ${k===T?'t':''} ${k===sel?'s':''}" aria-label="${md(k)}${l?'，打过卡':''}${ev?'，有安排':''}">${l?`<u style="background:var(--${l===2?'full':'half'})"></u>`:''}${i+1}${ev?'<i></i>':''}</button>`}).join('');
-  $('selT').textContent=(['今天','明天','后天'][gap(T,sel)]?['今天','明天','后天'][gap(T,sel)]+'，':'')+md(sel)+' '+wd(sel);
-  const past=sel<=T&&sel>=BEGIN,it=on(sel);
-  $('selN').textContent=sel<T&&past?'那天做了忘记点，可以在这里补上。':sel>T?'诗和'+PLAN.name+'照常，下面是另外的安排。':'';
-  $('selL').innerHTML=(past?core(sel):'')+(sel>T?it.map(i=>`<button class="up" id="e-${i.id}" data-e="${i.id}"><time>${esc(i.h||'全天')}</time><span>${esc(i.t)}${i.rep?`<small>${i.rep==='day'?'每天':'每周'}</small>`:''}</span></button>`).join(''):mine(it,sel));
-  $('next').innerHTML='<h2>最近的安排</h2>'+soon(8);
-  /* 登顶 */
-  let w=0;for(let k=monday(T);k<=T;k=shift(k,1))if(level(k))w++;
-  $('cT').textContent=tot>=TOP?'会当凌绝顶':tot?`再上 ${TOP-tot} 级到山顶`:'山脚下，出发';
-  $('nums').innerHTML=[[tot,'登上的台阶'],[w,'这周打卡天数'],[(PLAN.poemsBefore||0)+all('poems').size,'学过的诗词']].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
-  climb(tot);
-  $('goals').innerHTML=[['y','今年'],['m','这个月'],['w','这周']].map(([t,n])=>`<button class="goal" id="o-${t}" data-o="${t}"><b>${n}</b>${goal(t)?`<span>${esc(goal(t))}</span>`:'<i>写一句</i>'}</button>`).join('');
-  $('stBox').hidden=!STEPS.length;$('stT').textContent=PLAN.name+'走到哪了';
-  const ds=all('steps'),op=new Set([...document.querySelectorAll('details[open]')].map(e=>e.id)),sd=k=>at(k).getMonth()+1+'/'+at(k).getDate();
-  $('stages').innerHTML=STAGES.map(g=>`<details id="g-${g.id}" class="${T>=g.a&&T<=g.b?'now':''}" ${op.has('g-'+g.id)?'open':''}><summary><h3>${esc(g.t)}</h3><span>${g.steps.length?g.steps.filter(x=>ds.has(x.k)).length+' / '+g.steps.length:''}</span><small>${sd(g.a)} 到 ${sd(g.b)}。${esc(g.d)}</small></summary>${g.steps.map(x=>`<button class="tk" id="s-${x.k}" data-s="${x.k}" aria-pressed="${ds.has(x.k)}">${esc(x.t)}</button>`).join('')}</details>`).join('');
-  const su=S.days.known?.setup||[];$('setup').innerHTML=SETUP.map(([k,p,q])=>`<button class="tk" id="u-${k}" data-u="${k}" aria-pressed="${su.includes(k)}"><span>${p}<small>${q}</small></span></button>`).join('');
-  drawFocus();
-  if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true});
-}
-const monday=k=>shift(k,-((at(k).getDay()+6)%7)),GK=t=>t==='y'?'y-'+T.slice(0,4):t==='m'?'m-'+T.slice(0,7):'w-'+monday(T),goal=t=>S.goals[GK(t)]?.t||'';
-let gt='w';
-function openGoal(t){gt=t;$('gT').textContent={y:'今年要到哪座山顶',m:'这个月走到哪',w:'这周只盯一件事'}[t];
-  const pv=Object.keys(S.goals).filter(k=>k[0]===t&&k<GK(t)).sort().at(-1);$('g-t').value=goal(t);$('g-t').placeholder=pv?'上次写的：'+S.goals[pv].t:{y:'比如：把两场考试都考完',m:'比如：学完一个模块',w:'比如：每天十分钟，不断'}[t];$('goalS').showModal();$('g-t').focus()}
-$('gf').addEventListener('submit',e=>{e.preventDefault();const t=$('g-t').value.trim();put('goals',GK(gt),()=>t?{t}:null);$('goalS').close();toast(t?'记下了':'清空了')});
-function drawFocus(){const s=nextStep();$('fK').textContent=s?s.s:'';$('fS').textContent=s?s.t:STEPS.length?'只看错题':PLAN.name;
-  $('fm').innerHTML=timer?'':[10,25,45].map(m=>`<button id="l-${m}" data-l="${m}" aria-pressed="${m===len}">${m} 分钟</button>`).join('');
-  $('fg').textContent=timer?'停下，不算这次':'开始';$('fn').hidden=!s;
-  $('fH').textContent=timer?'去学吧，切走也会接着计时。':'累的日子选 10 分钟，也算合格的一天。';if(!timer)$('clock').textContent=pad(len)+':00'}
-function beat(){
-  if(today()!==T){const o=T;T=today();if(sel===o)sel=T;mon=sel.slice(0,7);draw()}
-  if(!timer)return;const left=Math.ceil((timer.end-Date.now())/1000);
-  if(left<=0){const d=timer.day;timer=null;ls.set('jj-timer',null);if(!studyOn(d))save(d,x=>({...x,study:true}));else draw();$('focus').close();toast('到点了，已经记上');return}
-  $('clock').textContent=pad(left/60|0)+':'+pad(left%60);
-}
-function toast(m,undo){const t=$('toast');t.textContent=m;if(undo){const b=document.createElement('button');b.textContent='撤回';b.onclick=()=>{undo();t.hidden=true};t.append(b)}t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?6000:3000)}
-function show(){const h=location.hash.slice(1);tab=['today','plan','climb'].includes(h)?h:'today';
-  for(const t of['today','plan','climb']){$('v-'+t).hidden=t!==tab;const a=document.querySelector(`nav a[href="#${t}"]`);t===tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,0)}
-const quick=()=>{$('f-q').innerHTML=['今天','明天','后天'].map((x,i)=>`<button type="button" data-q="${i}" aria-pressed="${$('f-d').value===shift(T,i)}">${x}</button>`).join('');
-  $('f-r').innerHTML=[['','只这一次'],['day','每天'],['week','每周']].map(([v,x])=>`<button type="button" data-r="${v}" aria-pressed="${rep===v}">${x}</button>`).join('')};
-function openForm(id,k){edit=id;const i=id?S.items[id]:{d:k||T};if(!i)return;$('fT').textContent=id?'改一改':'加一条安排';$('f-t').value=i.t||'';$('f-d').value=i.d;$('f-h').value=i.h||'';rep=i.rep||'';$('f-x').hidden=!id;quick();$('form').showModal();if(!id)$('f-t').focus()}
-$('f-d').addEventListener('input',quick);
-$('ff').addEventListener('submit',e=>{e.preventDefault();const t=$('f-t').value.trim(),d=$('f-d').value||T,h=$('f-h').value,r=rep;if(!t){$('f-t').focus();toast('先写一下要做什么');return}
-  const id=edit||'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);put('items',id,x=>({...x,t,d,h,rep:r}));$('form').close();$('f-t').value='';toast(edit?'改好了':'加上了，'+(near(d))+'见')});
-
-document.addEventListener('click',e=>{
-  if(e.target.tagName==='DIALOG'&&e.target.id!=='focus'){e.target.close();return}
-  const b=e.target.closest('button');if(!b)return;const D=b.dataset,id=b.id;
-  if(D.ck){const[i,k]=D.ck.split('|'),was=b.getAttribute('aria-pressed')==='true';i==='poem'?tickPoem(k):i==='study'?tickStudy(k):tickItem(i,k);if(!was){const c=$(id);c?.classList.add('hit');setTimeout(()=>c?.classList.remove('hit'),400)}}
-  else if(D.tx){const[i,k]=D.tx.split('|');if(i==='poem'){const p=nextPoem(),o=poemOn(k)||rest(k)||!p;$('pT').textContent=b.querySelector('b').textContent;const ln=LINES[(S.days[k]?.poems||[]).at(-1)??p?.n];$('pL').textContent=rest(k)?'':ln||'';$('pN').textContent=PLAN.poemNote||'读两遍，再合上默念一遍。三分钟就够。';$('pSkip').hidden=o;$('poemS').showModal()}else if(i==='study'){if(k===T)$('focus').showModal()}else openForm(i)}
-  else if(D.x==='focus'){$('focus').showModal();beat()}
-  else if(D.l){len=+D.l;drawFocus()}
-  else if(id==='fg'){timer=timer?null:{end:Date.now()+len*6e4,day:T};ls.set('jj-timer',timer);draw();beat()}
-  else if(id==='fn'){const s=nextStep(),k=T,was=studyOn(k);save(k,d=>({...d,study:true,steps:add(d.steps,s.k)}));timer=null;ls.set('jj-timer',null);draw();$('focus').close();toast('这一讲学完了',()=>save(k,d=>({...d,study:was,steps:cut(d.steps,s.k)})))}
-  else if(id==='pSkip'){const p=nextPoem();save('known',d=>({...d,poems:add(d.poems,p.n)}));$('poemS').close();toast('换成下一首了',()=>save('known',d=>({...d,poems:cut(d.poems,p.n)})))}
-  else if(id==='week')openGoal('w');else if(D.o)openGoal(D.o);
-  else if(id==='plus')openForm(null,tab==='plan'&&sel>=T?sel:T);
-  else if(id==='add1')openForm(null,T);else if(id==='add2')openForm(null,sel);
-  else if(D.e)openForm(D.e);
-  else if(D.go){sel=D.go;mon=sel.slice(0,7);draw();location.hash='plan'}
-  else if(D.d){sel=D.d;draw()}
-  else if(id==='mp'||id==='mn'){const[y,m]=mon.split('-').map(Number);mon=key(new Date(y,m-1+(id==='mn'?1:-1),1)).slice(0,7);draw()}
-  else if(id==='mt'){sel=T;mon=T.slice(0,7);draw()}
-  else if(D.q){$('f-d').value=shift(T,+D.q);quick()}
-  else if('r' in D){rep=D.r;quick()}
-  else if(id==='f-x'){const i=edit,o=S.items[i];put('items',i,()=>null);$('form').close();toast('删掉了',()=>put('items',i,()=>({...o})))}
-  else if(D.s)toggleStep(D.s);
-  else if(D.u){const u=D.u,h=(S.days.known?.setup||[]).includes(u);save('known',d=>({...d,setup:h?cut(d.setup,u):add(d.setup,u)}))}
-  else if('close' in D)b.closest('dialog').close();
-});
-addEventListener('hashchange',show);
-/* 自己的服务器：没网时先存在手机的待发清单里，连上了自动补发 */
-function serverDb(){
-  let out=ls.get('jj-out',{}),busy=null;const subs={};
-  const api=async(m,p,b)=>{const r=await fetch('api/'+p,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b&&JSON.stringify(b),cache:'no-store'});if(r.status===401){location.reload();throw Error('login')}if(!r.ok)throw Error(r.status);return r.json()};
-  const flush=()=>busy??=(async()=>{for(const p of Object.keys(out)){const v=out[p],s=JSON.stringify(v);try{await(v?api('PUT',p,v):api('DELETE',p))}catch(e){if(e.message!=='400')throw e}if(JSON.stringify(out[p])===s){delete out[p];ls.set('jj-out',out)}}})().finally(()=>busy=null);
-  let all=null;
-  const pull=async()=>{try{await flush();all=await api('GET','all');sync('')}catch{if(Object.keys(out).length)sync('现在连不上服务器，先记在手机上，连上了自动补。');return}
-    for(const[p,v]of Object.entries(out)){const[c,i]=p.split('/');v?all[c][i]=v:delete all[c][i]}
-    for(const c in subs)subs[c]({metadata:{fromCache:false},docs:Object.entries(all[c]||{}).map(([id,d])=>({id,data:()=>d}))})};
-  const write=async(p,v)=>{out[p]=v;ls.set('jj-out',out);try{await flush()}catch{setTimeout(()=>sync('现在连不上服务器，先记在手机上，连上了自动补。'),50)}};
-  setInterval(()=>{if(!document.hidden)pull()},3e4);addEventListener('online',pull);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});setTimeout(pull);
-  return{doc:p=>{const[c,i]=p.split('/');return{get:async()=>{const v=S[c][i];return{exists:!!v,data:()=>v}},set:v=>write(p,v),delete:()=>write(p,null)}},collection:c=>({onSnapshot:f=>{subs[c]=f}})};
-}
-dbp=PLAN.server?Promise.resolve(serverDb()):(async()=>{try{return await window.claude?.use?.('db')||null}catch{return null}})();
-
-draw();show();beat();setInterval(beat,1000);setInterval(draw,6e5);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){beat();draw()}});
-const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({f:$('form').open?{edit,rep,t:$('f-t').value,d:$('f-d').value,h:$('f-h').value}:null}));
-hot?.ready?.(s=>{if(!s?.f)return;openForm(null,s.f.d);edit=s.f.edit;rep=s.f.rep;$('f-x').hidden=!edit;$('f-t').value=s.f.t;$('f-h').value=s.f.h;quick()});
-dbp.then(db=>{if(!db)return;let got=0;
-  const slow=setTimeout(()=>sync('还没连上，先显示这台手机上的记录。'),1e4);
-  for(const col of Object.keys(LK))db.collection(col).onSnapshot(s=>{
-    if(s.metadata.fromCache)return;if(++got===3){clearTimeout(slow);sync('')}
-    last[col]=s;if(!pending)take(col);
-  },()=>{clearTimeout(slow);sync('同步断开了，刷新一下再试。')});
-});
-}
-</script>
+<script src="map.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

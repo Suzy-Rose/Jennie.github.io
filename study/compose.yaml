@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     init: true
     ports:
-      - "${PORT:-8090}:8090"
+      - "${PORT:-1533}:1533"
     environment:
       TZ: ${TZ:-Asia/Tokyo}
       PASSWORD: ${PASSWORD:-}
