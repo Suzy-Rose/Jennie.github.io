@@ -1,0 +1,25 @@
+name: lingjueding
+services:
+  app:
+    build:
+      context: .
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.13-alpine}
+    image: lingjueding
+    container_name: lingjueding
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${PORT:-8090}:8090"
+    environment:
+      TZ: ${TZ:-Asia/Tokyo}
+      PASSWORD: ${PASSWORD:-}
+    volumes:
+      - data:/data
+      - ./my:/my:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:
