@@ -57,8 +57,9 @@ if grep -q '"sources"' my/plan.json 2>/dev/null; then
     news=$($D exec lingjueding python -c "
 import json, os
 f = '/data/news.json'
-if os.path.exists(f) and os.path.getmtime(f) > os.stat('/proc/1').st_mtime:
-    print('，'.join(s['n'] + (' 打不开' if not s['ok'] else ' 部分能打开' if s['miss'] else ' 能打开') for s in json.load(open(f))['src']))" 2>/dev/null)
+d = json.load(open(f)) if os.path.exists(f) and os.path.getmtime(f) > os.stat('/proc/1').st_mtime else {'busy': 1}
+if not d['busy']:
+    print('，'.join(s['n'] + (' 打不开' if not s['ok'] else ' 部分能打开' if s['miss'] else ' 能打开') for s in d['src']))" 2>/dev/null)
     [ -n "$news" ] && break
     sleep 2
   done

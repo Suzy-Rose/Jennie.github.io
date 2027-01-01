@@ -93,7 +93,7 @@ const facts=i=>{const a=(i.f||[]).map((f,n)=>({...f,n2:n})),live=a.filter(f=>(f.
 function news(){
   $('nT').textContent=NEWS.title||'资讯';
   const L=latest(),I=nitems(),src=L?.src||[],nm=(f,t)=>{const a=src.filter(f).map(s=>s.n);return a.length?[a.join('、')+t]:[]},bad=[...nm(s=>!s.ok,'没打开'),...nm(s=>s.ok&&s.miss,'有几页没打开')],s0=S.days.known?.seen||'';
-  $('nState').textContent=!L?'第一次去查，稍等一会儿。':L.snap?`这是 ${md(L.snap)}查到的。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
+  $('nState').textContent=!L||!L.at?'正在查第一遍，查到一条显示一条。':L.busy?`正在查。上一次是${ago(L.at)}。`:L.snap?`这是 ${md(L.snap)}查到的。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
   $('nGo').hidden=$('nBell').hidden=!PLAN.server;
   $('nPast').hidden=!NEWS.past;if(NEWS.past)$('nPast').innerHTML=`<p class="note">${esc(NEWS.past.t)}</p>`+NEWS.past.list.map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
   const ks=(NEWS.kinds||[]).filter(k=>I.some(i=>i.k===k));if(!ks.includes(kind))kind='';
@@ -164,7 +164,7 @@ function toast(m,undo){const t=$('toast');t.textContent=m;if(undo){const b=docum
 const TABS=['today','plan','news','climb'];
 function show(){const h=location.hash.slice(1),o=tab;tab=TABS.includes(h)&&(h!=='news'||NEWS)?h:'today';
   for(const t of TABS){$('v-'+t).hidden=t!==tab;const a=document.querySelector(`nav a[href="#${t}"]`);t===tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
-  if(tab!==o){scrollTo(0,0);if(tab==='news'){seen=S.days.known?.seen||'';const m=latest()?.at;if(m&&m>seen)save('known',d=>({...d,seen:m}));else draw()}else if(o)draw()}}
+  if(tab!==o){scrollTo(0,0);if(tab==='news')seen=S.days.known?.seen||'';const m=latest()?.at;if([o,tab].includes('news')&&m>(S.days.known?.seen||''))save('known',d=>({...d,seen:m}));else draw()}}
 const quick=()=>{$('f-q').innerHTML=['今天','明天','后天'].map((x,i)=>`<button type="button" data-q="${i}" aria-pressed="${$('f-d').value===shift(T,i)}">${x}</button>`).join('');
   $('f-r').innerHTML=[['','只这一次'],['day','每天'],['week','每周']].map(([v,x])=>`<button type="button" data-r="${v}" aria-pressed="${rep===v}">${x}</button>`).join('')};
 function openForm(id,k,t){edit=id;const i=id?S.items[id]:{d:k||T,t};if(!i)return;$('fT').textContent=id?'改一改':'加一条安排';$('f-t').value=i.t||'';$('f-d').value=i.d;$('f-h').value=i.h||'';rep=i.rep||'';$('f-x').hidden=!id;quick();$('form').showModal();if(!id&&!t)$('f-t').focus()}

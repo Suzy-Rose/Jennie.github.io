@@ -15,7 +15,7 @@ import ssl
 import threading
 import time
 import zlib
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.error import HTTPError
@@ -243,20 +243,20 @@ def read_dates(item, conf):
 
 
 def read_site(group, conf, today):
-    """同一个网站的几个列表页，一页一页慢慢看。连不上就不再敲它的门，等下一轮。"""
-    found, state, down = [], [], False
+    """同一个网站的几个列表页，一页一页慢慢看。连不上，或者连着两页都被拒，就等下一轮。"""
+    found, state, down = [], [], 0
     for n, s in enumerate(group):
         row = {'n': s['n'], 'ok': 0}
         state.append(row)
-        if down:
+        if down > 1:
             continue
         if n:
             time.sleep(1)
         try:
             found += read_list(s, conf, today)
-            row['ok'] = 1
+            row['ok'], down = 1, 0
         except Exception as e:
-            down = isinstance(e, OSError) and not isinstance(e, HTTPError)
+            down += 1 if isinstance(e, HTTPError) or not isinstance(e, OSError) else 2
             print('%s 没读到：%s' % (s['n'], e), flush=True)
     return found, state
 
@@ -275,7 +275,7 @@ class News(threading.Thread):
         near = lambda a, b: a['d'] and b['d'] and abs((date.fromisoformat(a['d']) - date.fromisoformat(b['d'])).days) <= 3
         big = [i for i in self.state['items'] if i['hot']]
         items = [i for i in self.state['items'] if not (i['hot'] and any(j['k'] == i['k'] and rank(j) < rank(i) and near(i, j) for j in big))]
-        return {'at': self.state['at'], 'src': self.state['src'], 'items': [{k: v for k, v in i.items() if k != 'try'} for i in items[:80]]}
+        return {'at': self.state['at'], 'busy': self.state.get('busy', 0), 'src': self.state['src'], 'items': [{k: v for k, v in i.items() if k != 'try'} for i in items[:80]]}
 
     def ask(self):
         """手动查一次。刚查过的话就不再去打扰人家网站。"""
@@ -305,23 +305,34 @@ class News(threading.Thread):
     def check(self):
         now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         today = datetime.now(CN).date()
-        sites = {}
+        first, fresh, sites, src = not self.state['items'], set(), {}, {}
         for s in self.conf.get('sources') or []:
             sites.setdefault(urlsplit(s['u']).hostname, []).append(s)
+            src[s['n']] = {'n': s['n'], 'ok': 0, 'miss': 0}  # 同名的几个栏目算一个来源：ok 是有没有读到，miss 是有几页没读到
+        self.save(busy=1)
         with ThreadPoolExecutor(4) as pool:
-            got = list(pool.map(lambda g: read_site(g, self.conf, today), sites.values()))
-        src = {}  # 同名的几个栏目算一个来源：ok 是有没有读到，miss 是有几页没读到
-        for row in [r for _, rows in got for r in rows]:
-            one = src.setdefault(row['n'], {'n': row['n'], 'ok': 0, 'miss': 0})
-            one['ok'] |= row['ok']
-            one['miss'] += 1 - row['ok']
-        have = {i['id']: dict(i) for i in self.state['items']}
-        first, fresh = not have, []
-        for i in [i for found, _ in got for i in found]:
+            for job in as_completed([pool.submit(read_site, g, self.conf, today) for g in sites.values()]):
+                found, rows = job.result()
+                for row in rows:
+                    src[row['n']]['ok'] |= row['ok']
+                    src[row['n']]['miss'] += 1 - row['ok']
+                fresh |= self.merge(found, now, today)  # 哪家先查完，先给手机看
+        self.save(at=now, src=list(src.values()), busy=0)
+        self.tell(fresh, (today - timedelta(days=3 if first else 14)).isoformat(), first)
+        items = self.state['items']
+        todo = [i['id'] for i in items if i['hot'] and not i.get('f') and i.get('try', 0) < 8][:6]
+        if todo:
+            self.save(items=[self.detail(i) if i['id'] in todo else i for i in items])
+        return any(s['ok'] for s in src.values())
+
+    def merge(self, found, now, today):
+        """把一个网站查到的并进来，返回新条目的编号。"""
+        have, fresh = {i['id']: dict(i) for i in self.state['items']}, set()
+        for i in found:
             old = have.get(i['id']) or next((h for h in have.values() if same(h, i)), None)
             if not old:
                 have[i['id']] = dict(i, at=now)
-                fresh.append(i['id'])
+                fresh.add(i['id'])
                 continue
             if i['off'] >= old['off']:  # 同一条公告几个地方都有，留官方的
                 old.update({k: i[k] for k in ('u', 's', 'off')})
@@ -330,13 +341,8 @@ class News(threading.Thread):
             old['d'] = old['d'] or i['d']
         items = [i for i in have.values() if not i['d'] or i['d'] >= (today - timedelta(days=400)).isoformat()]
         items.sort(key=lambda i: (i['d'] or i['at'][:10], i['off'], i['hot'], i['id']), reverse=True)
-        items = items[:300]
-        self.save(at=now, items=items, src=list(src.values()))
-        self.tell(items, fresh, (today - timedelta(days=3 if first else 14)).isoformat(), first)
-        todo = [i['id'] for i in items if i['hot'] and not i.get('f') and i.get('try', 0) < 8][:6]
-        if todo:
-            self.save(items=[self.detail(i) if i['id'] in todo else i for i in items])
-        return any(s['ok'] for s in src.values())
+        self.save(items=items[:300])
+        return fresh
 
     def detail(self, item):
         item = dict(item, **{'try': item.get('try', 0) + 1})
@@ -346,9 +352,9 @@ class News(threading.Thread):
             print('正文没读到：%s' % e, flush=True)
         return item
 
-    def tell(self, items, fresh, near, first):
+    def tell(self, fresh, near, first):
         """有新的重点公告就推送。同一类一天只响一次。"""
-        for i in items:
+        for i in self.state['items']:
             if i['id'] in fresh and i['hot'] and (i['d'] or ('' if first else near)) >= near and time.time() - self.rung.get(i['k'], 0) > 86400:
                 self.rung[i['k']] = time.time()
                 self.ring('有新公告了，点开看看。')
