@@ -241,12 +241,14 @@ class Handler(BaseHTTPRequestHandler):
             plan = {k: v for k, v in load_plan().items() if k not in COLS}
             plan['server'] = True
             if plan.get('news'):
-                plan['news'] = {k: v for k, v in plan['news'].items() if k in ('title', 'past', 'links')}
+                news = plan['news']
+                plan['news'] = {k: news[k] for k in ('title', 'past', 'links') if k in news}
+                plan['news']['kinds'] = list(news.get('kinds') or [])
             return self.send(200, 'window.PLAN=' + json.dumps(plan, ensure_ascii=False) + ';', 'text/javascript; charset=utf-8')
         if path == '/api/all':
             with LOCK:
                 data = {c: STATE[c] for c in COLS}
-            return self.send(200, dict(data, news=NEWS.state['at'] if NEWS else ''))
+            return self.send(200, dict(data, news=NEWS.state.get('v') or '' if NEWS else ''))
         if path == '/api/news' and NEWS:
             return self.send(200, NEWS.view())
         self.send(404, {'error': 'not found'})

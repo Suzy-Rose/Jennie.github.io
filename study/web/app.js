@@ -86,18 +86,23 @@ function soon(n){const a=[];list().forEach(i=>{if(i.rep==='day'||i.done)return;l
 /* 资讯 */
 const latest=()=>S.news.latest||null,nitems=()=>(latest()?.items||[]).filter(i=>/^https?:/.test(i.u));
 const isNew=(i,s)=>i.at>s&&(!i.d||gap(i.d,T)<=14);
+/* 公告里的时间：还没过的可以加进日程，过了的并成一行，写清是哪一年 */
+const facts=i=>{const a=(i.f||[]).map((f,n)=>({...f,n2:n})),live=a.filter(f=>(f.e||f.d)>=T);
+  if(live.length)return live.map(f=>`<button class="fact" id="h-${esc(i.id)}-${f.n2}" data-f="${esc(i.id)}|${f.n2}"><span>${esc(f.n)} ${esc(f.w)}<small>${esc(f.x)}</small></span><i>加进日程</i></button>`).join('');
+  return a.length?`<p class="past">${esc(a[0].d.slice(0,4))} 年的时间，已经过了：${a.map(f=>esc(f.n+' '+f.w)).join('，')}。</p>`:''};
 function news(){
   $('nT').textContent=NEWS.title||'资讯';
-  const L=latest(),I=nitems(),bad=(L?.src||[]).filter(s=>!s.ok),s0=S.days.known?.seen||'';
-  $('nState').textContent=!L?'第一次去查，稍等一会儿。':L.snap?`这是 ${md(L.snap)}查到的。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.map(s=>s.n).join('、')}没打开，可以点下面的链接自己看。`:`${L.src.length} 个来源都正常。`);
+  const L=latest(),I=nitems(),src=L?.src||[],nm=(f,t)=>{const a=src.filter(f).map(s=>s.n);return a.length?[a.join('、')+t]:[]},bad=[...nm(s=>!s.ok,'没打开'),...nm(s=>s.ok&&s.miss,'有几页没打开')],s0=S.days.known?.seen||'';
+  $('nState').textContent=!L?'第一次去查，稍等一会儿。':L.snap?`这是 ${md(L.snap)}查到的。装到自己的服务器后，会自动一直查。`:`${ago(L.at)}查过，`+(bad.length?`${bad.join('，')}，可以点下面的链接自己看。`:`${src.length} 个来源都正常。`);
   $('nGo').hidden=$('nBell').hidden=!PLAN.server;
   $('nPast').hidden=!NEWS.past;if(NEWS.past)$('nPast').innerHTML=`<p class="note">${esc(NEWS.past.t)}</p>`+NEWS.past.list.map(([a,b])=>`<div><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('');
-  const ks=[...new Set(I.map(i=>i.k).filter(Boolean))];if(kind&&kind!=='*'&&!ks.includes(kind))kind='';
+  const ks=(NEWS.kinds||[]).filter(k=>I.some(i=>i.k===k));if(!ks.includes(kind))kind='';
   $('nTab').innerHTML=[['','全部'],...ks.map(k=>[k,k])].map(([v,x])=>`<button id="k-${esc(v)}" data-k="${esc(v)}" aria-pressed="${kind===v}">${esc(x)}</button>`).join('');
   const J=I.filter(i=>!kind||i.k===kind);
-  $('nList').innerHTML=J.length?J.slice(0,60).map(i=>`<article class="nw ${i.hot?'hot':''} ${isNew(i,seen)?'new':''}"><time>${i.d?i.d.slice(0,4)===T.slice(0,4)||gap(i.d,T)<200?sd(i.d):esc(i.d.slice(0,7).replace('-','/')):'未标'}</time><div><a href="${esc(i.u)}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><p>${i.off?'<b>官方</b>':''}${esc(i.s)}</p>${(i.f||[]).map((f,n)=>`<button class="fact" id="h-${esc(i.id)}-${n}" data-f="${esc(i.id)}|${n}"><span>${esc(f.n)} ${esc(f.w)}<small>${esc(f.x)}</small></span><i>加进日程</i></button>`).join('')}</div></article>`).join(''):`<p class="note">${L?'这一类最近没有新消息。':''}</p>`;
+  const old=i=>i.d&&gap(i.d,T)>150,first=J.find(old);
+  $('nList').innerHTML=J.length?J.slice(0,60).map(i=>`${i===first?'<h2 class="old">半年前的，留着参考</h2>':''}<article class="nw ${i.hot?'hot':''} ${isNew(i,seen)?'new':''}"><time>${i.d?sd(i.d)+(old(i)?`<small>${esc(i.d.slice(0,4))}</small>`:''):'未标'}</time><div><a href="${esc(i.u)}" target="_blank" rel="noopener noreferrer">${esc(i.t)}</a><p>${i.off?'<b>官方</b>':''}${esc(i.s)}</p>${facts(i)}</div></article>`).join(''):`<p class="note">${L?'这一类最近没有新消息。':''}</p>`;
   $('nLk').innerHTML=(NEWS.links||[]).map(([a,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(a)}<span>打开</span></a>`).join('');
-  const h=I.find(i=>i.hot&&isNew(i,s0)),any=I.some(i=>isNew(i,s0));
+  const H=I.filter(i=>i.hot&&isNew(i,s0)),h=H.find(i=>i.off)||H[0],any=I.some(i=>isNew(i,s0));
   $('dot').hidden=!any||tab==='news';$('hot').hidden=!h;
   if(h)$('hot').innerHTML=`<span><small>新公告，${h.d?near(h.d)==='今天'?'今天发的':sd(h.d)+' 发的':'刚出现'}</small>${esc(h.t)}</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>`;
 }
@@ -212,8 +217,8 @@ function serverDb(){
   setInterval(()=>{if(!document.hidden)pull()},3e4);addEventListener('online',()=>pull());document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});setTimeout(pull);
   return{doc:p=>{const[c,i]=p.split('/');return{get:async()=>{const v=S[c][i];return{exists:!!v,data:()=>v}},set:v=>write(p,v),delete:()=>write(p,null)}},collection:c=>({onSnapshot:f=>{subs[c]=f}})};
 }
-async function check(b){b.disabled=true;$('nState').textContent='正在查，大约要十几秒。';const t0=latest()?.at||'';
-  try{const r=await call('POST','check',{});if(!r.go)toast('刚刚才查过，没有新的');else{for(let i=0;i<12&&(latest()?.at||'')<=t0;i++){await new Promise(r=>setTimeout(r,2500));await pull()}toast((latest()?.at||'')>t0?'查完了':'还没查完，过一会儿再看')}}catch{toast('没连上服务器，等会儿再试')}b.disabled=false;draw()}
+async function check(b){b.disabled=true;$('nState').textContent='正在查，一般十几秒。';const t0=latest()?.at||'';
+  try{const r=await call('POST','check',{});if(!r.go)toast('刚刚才查过，没有新的');else{for(let i=0;i<24&&(latest()?.at||'')<=t0;i++){await new Promise(r=>setTimeout(r,2500));await pull()}toast((latest()?.at||'')>t0?'查完了':'还没查完，过一会儿再看')}}catch{toast('没连上服务器，等会儿再试')}b.disabled=false;draw()}
 $('bf').addEventListener('submit',async e=>{e.preventDefault();const k=$('b-k').value.trim();$('bN').textContent='正在发一条试试。';
   try{const r=await call('PUT','bell',{key:k});$('bN').textContent=r.off?'关掉了，以后不响。':r.sent?'发出去了，看看手机响没响。':'没发出去，检查一下链接是不是复制全了。'}catch{$('bN').textContent='这条链接不对，要整条复制过来。'}});
 dbp=PLAN.server?Promise.resolve(serverDb()):(async()=>{try{return await window.claude?.use?.('db')||null}catch{return null}})();

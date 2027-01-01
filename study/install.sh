@@ -50,9 +50,25 @@ done
 [ -n "$ok" ] || { $C logs --tail 20; say '启动后没有回应。把上面这几行发过来看看。'; exit 1; }
 rm -f build.log
 
+news=''
+if grep -q '"sources"' my/plan.json 2>/dev/null; then
+  say '启动好了，正在查第一遍资讯，最多等一分钟。'
+  for _ in $(seq 30); do
+    news=$($D exec lingjueding python -c "
+import json, os
+f = '/data/news.json'
+if os.path.exists(f) and os.path.getmtime(f) > os.stat('/proc/1').st_mtime:
+    print('，'.join(s['n'] + (' 打不开' if not s['ok'] else ' 部分能打开' if s['miss'] else ' 能打开') for s in json.load(open(f))['src']))" 2>/dev/null)
+    [ -n "$news" ] && break
+    sleep 2
+  done
+  news=${news:-还没查完，过一会儿在资讯页看}
+fi
+
 say ''
 say '装好了。'
 say "网址：http://你的服务器IP:$port"
 if [ -n "$(conf PASSWORD)" ]; then say '口令：你自己在 .env 里设的那个'
 else say "口令：$($D exec lingjueding cat /data/password.txt)"; fi
+[ -z "$news" ] || say "资讯来源：$news"
 say "手机打不开的话，去云服务器的安全组（防火墙）里放行 TCP $port。"
